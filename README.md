@@ -4,16 +4,24 @@ Back up DeepSeek Harness (`$DSH_HOME`) and its workspace to **your own** Baidu N
 
 Nothing is shared between installations: **this plugin bundles no app key and no account**. Each user creates their own Baidu Open Platform app, pastes its `AppKey` / `SecretKey` into the settings page, and authorizes their own account. Credentials and tokens stay on the local machine.
 
+New here? Read **[docs/APP-SETUP.md](docs/APP-SETUP.md)** — a step-by-step Chinese walkthrough (plus an English TL;DR) of getting an AppKey, choosing the app purpose, the quota limits, and the API list you need if you ever submit a release review.
+
 ## Step 0 — create your own Baidu app (once per install)
 
-Baidu's OAuth requires an application identity. Do this yourself; it takes about two minutes and is free.
+Baidu's OAuth requires an application identity, and only you can create it. It is free and takes about 3–5 minutes. **Full walkthrough with screenshots-in-words, quota table, error codes and a copy-paste API list for the release review: [docs/APP-SETUP.md](docs/APP-SETUP.md).**
 
-1. Open <https://pan.baidu.com/union> and sign in with the Baidu account you want to back up to.
-2. **创建应用 / Create app** — pick 软件 / 应用 type, any name.
-3. In the app, enable the **网盘 (netdisk)** permission, scope `basic,netdisk`. The callback / redirect URL can be left empty — this plugin uses the device-code flow, which needs no redirect.
-4. Copy the **AppKey (API Key)** and **SecretKey** from the app detail page.
+Short version:
 
-If you already have an app, reuse it; only the owner of an app can authorize it.
+1. Sign in at <https://pan.baidu.com/union> **with the Baidu account you want to back up to** — app, netdisk and authorization then all live under one account.
+2. Open the console <https://pan.baidu.com/union/console/applist>. The first visit asks for a **free developer verification** (real-name Baidu account + bound email). An individual developer can create **one** app.
+3. **创建应用 / Create app** → type **软件 / 应用 (Software / App)**, any name, any matching category.
+4. Pick the **应用用途 / app purpose** — this decides whether a review is needed:
+   - **个人使用 / Personal use** → immediately usable, **no review**, but at most **10 authorized users**.
+   - **公开发布使用 / Public release** → stays in "开发中" until you submit the release review; unlimited users.
+5. Open the app detail page and copy **Appkey (API Key)** and **Secretkey** — these two are the only values this plugin needs (`Appid` and `Signkey` are not used).
+6. Leave the OAuth **redirect / callback URI empty**: the plugin uses the device-code flow and never listens for a callback. Scope is `basic,netdisk`; the basic netdisk interfaces are enabled by default, nothing to apply for.
+
+Already have an app? Reuse it — an app can authorize any Baidu account, but the number of authorized users is capped by its purpose (see [docs/APP-SETUP.md](docs/APP-SETUP.md#6-配额与限流先看一眼能省很多排查时间)).
 
 ## Step 1 — enter the credentials
 
