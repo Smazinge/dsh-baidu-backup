@@ -60,14 +60,20 @@ The device code is valid for 5 minutes. Then refresh the account card, confirm t
 
 ## Installation
 
+Add it from this repository — DSH's **添加插件** dialog accepts a Git address, a package name, an archive URL, or a local absolute path:
+
+```
+https://github.com/Smazinge/dsh-baidu-backup
+```
+
+A Git install lands in `node_modules` as a copy: you cannot hot-edit it and there is no "update" button, so uninstall and reinstall to upgrade. Restart DSH once after installing.
+
 From a local checkout (recommended while iterating):
 
 ```
 plugin_manager(action="install_bundle", target="<absolute path to this directory>")
 # returns application:"restart-required" → restart DSH
 ```
-
-Or point DSH's **添加插件** dialog at a Git repository / tarball URL — it accepts a package name, a Git address, an archive URL, or a local absolute path. A Git install is an `node_modules` copy: you cannot hot-edit it and there is no "update" button, so uninstall and reinstall to upgrade.
 
 The package is published under the MIT license and declares no build script, so installing it runs no build approval step.
 

@@ -5,6 +5,14 @@
   "description": "Back up DeepSeek Harness (.dsh) and its workspace to your own Baidu Netdisk, manually or on a schedule. Each user supplies their own Baidu Open Platform app credentials — no shared keys are bundled.",
   "license": "MIT",
   "author": "dsh-baidu-backup contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Smazinge/dsh-baidu-backup.git"
+  },
+  "homepage": "https://github.com/Smazinge/dsh-baidu-backup#readme",
+  "bugs": {
+    "url": "https://github.com/Smazinge/dsh-baidu-backup/issues"
+  },
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
