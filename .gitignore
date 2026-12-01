@@ -1,0 +1,20 @@
+node_modules/
+*.tgz
+*.log
+
+# local credentials / runtime data must never be committed
+token.json
+app.json
+schedule.json
+schedule-state*.json
+quark-token.json
+quark-auth*.json
+.baidu-netdisk-backup/
+.dsh/
+
+# editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

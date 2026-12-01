@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "百度网盘备份",
+    "description": "把 DeepSeek Harness 和工作区增量备份到你自己的百度网盘。每位使用者填自己的开放平台 AppKey 并授权自己的账号，插件不内置任何应用凭证。",
+    "detail": "docs/DETAIL.md"
+  }
+}

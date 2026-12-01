@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Baidu Netdisk backup",
+    "description": "Back up DeepSeek Harness and its workspace incrementally to your own Baidu Netdisk. Each user supplies their own Open Platform app key and authorizes their own account; no shared credentials are bundled.",
+    "detail": "docs/DETAIL.md"
+  }
+}

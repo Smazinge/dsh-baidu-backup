@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="dbb-cloud" x1="18" y1="9" x2="18" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4C8DFF"/>
+      <stop offset="1" stop-color="#2E6BE6"/>
+    </linearGradient>
+  </defs>
+  <!-- 云：主体，备份目的地 -->
+  <path d="M12.4 26.5c-3.35 0-6.1-2.72-6.1-6.08 0-3.06 2.27-5.63 5.24-6.02.72-3.42 3.75-5.97 7.36-5.97 3.94 0 7.2 2.86 7.63 6.6 3.0.35 5.31 2.94 5.31 6.02 0 3.36-2.75 6.08-6.1 6.08" stroke="url(#dbb-cloud)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 上行箭头：备份到云端 -->
+  <path d="M18 28.4V20.1" stroke="#2E6BE6" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M14.6 23.3 18 19.9l3.4 3.4" stroke="#2E6BE6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 底座横线：本地磁盘 -->
+  <path d="M12.6 30.8h10.8" stroke="#8AA8D8" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

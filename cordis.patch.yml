@@ -1,0 +1,9 @@
+# dsh-baidu-backup bundle patch: inserts the Baidu Netdisk backup plugin row
+# into the active profile roster. The plugin has both halves in this one package:
+#   - Host 半 lib/index.js  注册 5 个模型工具，并在 Host 进程里装定时器；
+#              lib/hostApi.js 在 /dsh-baidu-backup 下提供设置页用的 JSON 接口。
+#   - Client 半 lib/client.js 在「设置」左栏注册「百度网盘备份」分区（settings.section），
+#              由 package.json 的 dsh.client 声明后随浏览器半挂载。
+- insert:
+    - id: dsh-baidu-backup
+      name: 'dsh-baidu-backup'
