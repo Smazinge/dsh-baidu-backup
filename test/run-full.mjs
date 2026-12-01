@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { refreshToken } from '../lib/baidu.js'
 import { resolveAppCreds } from '../lib/appCreds.js'
 import { runBackup } from '../lib/engine.js'
+import { pickTargets } from '../lib/runner.js'
 
 const TOKEN_FILE = join(homedir(), '.dsh-baidu-backup', 'token.json')
 const LOG_FILE = join(homedir(), '.dsh-baidu-backup', 'full-run.log')
@@ -20,10 +21,8 @@ const LIGHT_EXCLUDES = [
   'dsh-windows-mcp',
 ]
 
-const TARGETS = [
-  { key: 'dsh', local: process.env.DSH_HOME || join(homedir(), '.dsh'), remote: '/DSH备份/.dsh' },
-  { key: 'space', local: 'H:\\DSH\\space', remote: '/DSH备份/space' },
-]
+// 用与插件同源的默认目标解析，避免这个脚本写死某台机器的工作区路径。
+const TARGETS = pickTargets(undefined, process.env.DSH_BACKUP_WORKSPACE)
 
 const argv = process.argv.slice(2)
 const argOf = (n) => {
@@ -58,6 +57,10 @@ try {
 const grand = { uploaded: 0, uploadedBytes: 0, skipped: 0, failed: [] }
 
 for (const t of TARGETS) {
+  if (!t.local) {
+    log(`===== 跳过 ${t.key}：没有解析到本地目录（用 DSH_BACKUP_WORKSPACE 或在设置页选工作区） =====`)
+    continue
+  }
   log(`===== 开始 ${t.key}：${t.local} → ${t.remote} =====`)
   const startedAt = Date.now()
   let lastLog = 0
