@@ -36,6 +36,7 @@ let configChangedCalls = 0
 
 const api = createHostApi({
   resolveToken: async () => 'fake-token',
+  describeToken: async () => ({ present: true, expiresAt: Date.now() + 20 * 86_400_000, hasRefreshToken: true, daysLeft: 20 }),
   getUserInfo: async () => ({ name: 'TestUser' }),
   getQuota: async () => ({ used: 40, total: 100, free: 20, available: 60, expire: false }),
   onConfigChanged: async () => {
@@ -363,6 +364,72 @@ await check('未授权时 /run 返回 412 并说明要先授权', async () => {
 })
 
 // ---- 收尾 ----
+
+// /status 要能直接给出账号名，不能靠 /account 才拿得到
+await check('GET /status 带出百度账号名与授权到期信息', async () => {
+  const r = await get('/status')
+  assert.equal(r.body.authorization.account, 'TestUser')
+  assert.equal(r.body.token.present, true)
+  assert.equal(typeof r.body.token.daysLeft, 'number')
+  assert.equal(Array.isArray(r.body.credentialWarnings), true)
+})
+
+// 账号名缓存：多次轮询不该反复打 userInfo
+await check('/status 缓存账号名，?refresh=1 才强制再查', async () => {
+  let calls = 0
+  const counted = createHostApi({
+    resolveToken: async () => 'cache-token',
+    describeToken: async () => ({ present: true, expiresAt: Date.now() + 20 * 86_400_000, hasRefreshToken: true, daysLeft: 20 }),
+    getUserInfo: async () => {
+      calls += 1
+      return { name: 'CachedUser' }
+    },
+    getQuota: async () => ({ used: 1, total: 2, free: 0, available: 1, expire: false }),
+  })
+  try {
+    await counted.status()
+    await counted.status()
+    assert.equal(calls, 1)
+    await counted.account({ force: true })
+    assert.equal(calls, 2)
+  } finally {
+    // 无副作用
+  }
+})
+
+// 应用凭证丢了但 token 还在：必须报 app-missing，而不是装作一切正常
+await check('凭证缺失 + 授权仍在时给出 app-missing 告警', async () => {
+  const warnApi = createHostApi({
+    resolveToken: async () => 'still-valid-token',
+    describeToken: async () => ({ present: true, expiresAt: Date.now() + 5 * 86_400_000, hasRefreshToken: true, daysLeft: 5 }),
+    getUserInfo: async () => ({ name: 'WarnUser' }),
+    getQuota: async () => ({ used: 1, total: 2, free: 0, available: 1, expire: false }),
+    appCreds: {
+      describe: async () => ({ configured: false, clientId: null, secretSet: false, source: null, location: 'x' }),
+      save: async () => { throw new Error('unused') },
+      clear: async () => { throw new Error('unused') },
+    },
+  })
+  const srv = warnApi.handler
+  const body = await warnApi.status()
+  assert.equal(Boolean(srv), true)
+  const codes = body.credentialWarnings.map((w) => w.code)
+  assert.ok(codes.includes('app-missing'), `expected app-missing, got ${codes.join(',')}`)
+  assert.ok(codes.includes('token-expiring'), `expected token-expiring, got ${codes.join(',')}`)
+})
+
+// 过期的 token 单独标记
+await check('授权已过期时给出 token-expired', async () => {
+  const expiredApi = createHostApi({
+    resolveToken: async () => 'dead-token',
+    describeToken: async () => ({ present: true, expiresAt: Date.now() - 1000, hasRefreshToken: false, daysLeft: -1 }),
+    getUserInfo: async () => ({ name: 'X' }),
+    getQuota: async () => ({ used: 1, total: 2, free: 0, available: 1, expire: false }),
+  })
+  const body = await expiredApi.status()
+  const codes = body.credentialWarnings.map((w) => w.code)
+  assert.ok(codes.includes('token-expired'), `expected token-expired, got ${codes.join(',')}`)
+})
 
 for (const s of [server, server2]) await new Promise((r) => s.close(r))
 

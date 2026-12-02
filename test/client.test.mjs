@@ -106,13 +106,22 @@ async function loadClient({ baseURI = 'http://127.0.0.1:3180/' } = {}) {
 }
 
 const results = []
+// 同步用例立即跑（后面的步骤依赖此时的共享桩状态）；
+// 异步用例返回 promise，调用点必须 await，否则后面的点击会插到它未完成的 await 之前。
 function check(name, fn) {
-  try {
-    fn()
-    results.push({ name, ok: true })
-  } catch (err) {
-    results.push({ name, ok: false, error: err })
+  const done = (err) => {
+    results.push(err ? { name, ok: false, error: err } : { name, ok: true })
   }
+  let out
+  try {
+    out = fn()
+  } catch (err) {
+    done(err)
+    return undefined
+  }
+  if (out && typeof out.then === 'function') return out.then(() => done(null), done)
+  done(null)
+  return undefined
 }
 
 console.log('client.js —— 模块面')
@@ -444,7 +453,7 @@ check('两项都填才允许保存，且 SecretKey 输入是 password', () => {
   assert.equal(appRequests.filter((r) => r.route === 'app-creds' && r.body).length, 0)
 })
 
-check('保存凭证后回到已配置并解锁备份', async () => {
+await check('保存凭证后回到已配置并解锁备份', async () => {
   appInput('AppKey（API Key）').props.onChange({ target: { value: 'client-key' } })
   appDraw()
   appInput('SecretKey（应用密钥）').props.onChange({ target: { value: 'client-secret' } })
@@ -458,12 +467,169 @@ check('保存凭证后回到已配置并解锁备份', async () => {
   assert.equal(appButton('立即备份').props.disabled, false)
 })
 
-check('清除凭证又回到阻塞状态', async () => {
+await check('清除凭证又回到阻塞状态', async () => {
   appButton('清除凭证').props.onClick()
   await appSettle()
   assert.equal(appState.configured, false)
   assert.match(content(appTree), /未配置/)
   assert.equal(appButton('立即备份').props.disabled, true)
+})
+
+// ---- 凭证告警：应用凭证丢失 + 授权将到期 ----
+
+const warnUi = await loadClient()
+const warnMounted = makeCtx()
+warnUi.face.apply(warnMounted.ctx)
+const warnSlot = warnMounted.log.slots.find((s) => s.phase === 'register')
+const warnProps = { ...warnSlot.def.inject(), t: warnMounted.ctx.locale.bind(warnSlot.def.locale) }
+let warnWarnings = [
+  { code: 'app-missing', severity: 'error' },
+  { code: 'token-expiring', severity: 'warn', daysLeft: 5 },
+]
+warnUi.sandbox.fetch = async (url) => {
+  const route = url.split('/').at(-1)
+  let data
+  if (route === 'status') {
+    data = {
+      config: { enabled: true },
+      authorization: { authorized: true, account: 'Baidu Account' },
+      appCredentials: { configured: false, clientId: null, secretSet: false, source: null },
+      credentialWarnings: warnWarnings,
+      token: { present: true, expiresAt: Date.UTC(2026, 11, 28, 1, 27, 56), hasRefreshToken: true, daysLeft: 5 },
+      targets: [{ key: 'space', local: 'H:\\DSH\\space' }],
+    }
+  } else if (route === 'account') {
+    data = { provider: 'baidu', account: 'Baidu Account', quota: { used: 1, total: 8, available: 7, free: 2 } }
+  } else {
+    data = { ok: true }
+  }
+  return { ok: true, status: 200, text: async () => JSON.stringify(data) }
+}
+let warnTree
+function warnDraw() {
+  warnTree = warnUi.render(warnSlot.component, warnProps)
+}
+async function warnSettle() {
+  for (let i = 0; i < 3; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+    warnDraw()
+  }
+}
+
+warnDraw()
+await warnSettle()
+
+check('应用凭证丢失但授权仍在时给出红字告警', () => {
+  assert.match(content(warnTree), /应用凭证已在本机丢失/)
+})
+
+check('显示授权到期日与剩余天数', () => {
+  // 到期时间以 fmtWhen 呈现（本地日期），这里只校验「授权到期」这行确实渲染出来
+  assert.match(content(warnTree), /授权到期/)
+})
+
+check('临近到期时给出续期提醒', () => {
+  assert.match(content(warnTree), /天后到期/)
+})
+
+await await check('授权过期时转为过期文案', async () => {
+  warnWarnings = [{ code: 'token-expired', severity: 'error' }]
+  // 改桩之后必须真的再拉一次 /status，光重渲染拿不到新告警。
+  const refreshBtn = [...elements(warnTree)].find((node) => node.type.name === 'Button' && content(node) === '刷新')
+  refreshBtn.props.onClick()
+  await warnSettle()
+  assert.match(content(warnTree), /授权已过期/)
+  assert.doesNotMatch(content(warnTree), /天后到期/)
+})
+
+// ---- 内置教程：应用凭证获取引导 ----
+
+const guideUi = await loadClient()
+const guideMounted = makeCtx()
+guideUi.face.apply(guideMounted.ctx)
+const guideSlot = guideMounted.log.slots.find((s) => s.phase === 'register')
+const guideProps = { ...guideSlot.def.inject(), t: guideMounted.ctx.locale.bind(guideSlot.def.locale) }
+guideUi.sandbox.fetch = async (url) => {
+  const route = url.split('/').at(-1)
+  let data
+  if (route === 'status') {
+    data = {
+      config: { enabled: true },
+      authorization: { authorized: false },
+      appCredentials: { configured: false, clientId: null, secretSet: false, source: null },
+      targets: [{ key: 'space', local: 'H:\\DSH\\space' }],
+    }
+  } else {
+    data = { ok: true }
+  }
+  return { ok: true, status: 200, text: async () => JSON.stringify(data) }
+}
+let guideTree
+function guideDraw() {
+  guideTree = guideUi.render(guideSlot.component, guideProps)
+}
+function guideButton(label) {
+  return [...elements(guideTree)].find((node) => node.type.name === 'Button' && content(node) === label)
+}
+async function guideSettle() {
+  for (let i = 0; i < 3; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+    guideDraw()
+  }
+}
+
+guideDraw()
+await guideSettle()
+
+check('教程默认折叠，只露标题与摘要', () => {
+  assert.match(content(guideTree), /怎么拿到 AppKey 与 SecretKey/)
+  assert.match(content(guideTree), /约 3～5 分钟/)
+  assert.equal(guideButton('查看图文教程').props['aria-expanded'], false)
+  // 折叠态不能出现任何步骤正文（step2Body 与文档指引都是展开后才有的）
+  assert.doesNotMatch(content(guideTree), /首次进入控制台会要求认证/)
+  assert.doesNotMatch(content(guideTree), /docs\/APP-SETUP\.md/)
+})
+
+check('点开后按顺序列出六步、三个入口和文档指引', () => {
+  guideButton('查看图文教程').props.onClick()
+  guideDraw()
+  const text = content(guideTree)
+  const markers = [
+    '用要备份的账号登录开放平台',
+    '进入控制台并完成开发者认证',
+    '点「创建应用」',
+    '选对「应用用途」，这步决定要不要审核',
+    '在应用详情页复制两个值',
+    '回调地址留空，权限不用额外申请',
+  ]
+  let cursor = -1
+  for (const marker of markers) {
+    const at = text.indexOf(marker)
+    assert.ok(at > cursor, `步骤顺序错乱：${marker}`)
+    cursor = at
+  }
+  assert.match(text, /个人使用/)
+  assert.match(text, /最多授权 10 个用户/)
+  assert.match(text, /basic,netdisk/)
+  assert.match(text, /docs\/APP-SETUP\.md/)
+  assert.equal(guideButton('收起教程').props['aria-expanded'], true)
+  const urls = [...elements(guideTree)].filter((node) => node.type === 'a').map((node) => node.props.href)
+  assert.deepEqual(urls, [
+    'https://pan.baidu.com/union',
+    'https://pan.baidu.com/union/console/applist',
+    'https://pan.baidu.com/union/doc',
+  ])
+  // 外链必须带 rel，避免在桌面壳里拿到 opener
+  const rels = [...elements(guideTree)].filter((node) => node.type === 'a').map((node) => node.props.rel)
+  assert.deepEqual(rels, ['noreferrer noopener', 'noreferrer noopener', 'noreferrer noopener'])
+})
+
+check('再点一次收起，正文全部移除', () => {
+  guideButton('收起教程').props.onClick()
+  guideDraw()
+  assert.equal(guideButton('查看图文教程').props['aria-expanded'], false)
+  assert.doesNotMatch(content(guideTree), /首次进入控制台会要求认证/)
+  assert.doesNotMatch(content(guideTree), /docs\/APP-SETUP\.md/)
 })
 
 // ---- 汇总 ----

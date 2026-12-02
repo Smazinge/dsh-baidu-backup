@@ -1,6 +1,6 @@
 {
   "name": "dsh-baidu-backup",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "private": false,
   "description": "Back up DeepSeek Harness (.dsh) and its workspace to your own Baidu Netdisk, manually or on a schedule. Each user supplies their own Baidu Open Platform app credentials — no shared keys are bundled.",
   "license": "MIT",
@@ -47,6 +47,7 @@
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "peerDependencies": {
