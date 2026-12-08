@@ -11,8 +11,10 @@
 // 这里只做「协议适配 + 安全边界 + 任务生命周期」，不重写业务逻辑。
 //
 // 安全边界：
-// - 只接受 loopback Host（DNS rebinding 防护，与宿主 /api 网关同语义）。
-// - 自定义头 x-dsh-baidu-backup:1，跨站表单无法设置，挡住 CSRF。
+// - 先过宿主自己的准入校验（connection.admit / requestRejection），
+//   让宿主的 Host/Origin 围栏与浏览器登录态生效。
+// - 宿主没有该服务（老版本）时退回：只接受 loopback Host + 自定义头
+//   x-dsh-baidu-backup:1（跨站表单无法设置该头，挡住 CSRF）。
 // - 方法白名单 + 参数在 settings/run 层再做具体校验。
 
 import { jobSnapshot, plan, status, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
@@ -21,6 +23,55 @@ import * as settings from './settings.mjs'
 
 const PREFIX = '/dsh-baidu-backup'
 const CLIENT_HEADER = 'x-dsh-baidu-backup'
+
+// 宿主的 connection 服务要单独声明 authentication，否则 admit 读登录态会抛错。
+let gateCtx = null
+
+function admissionFacts(req) {
+  const host = req.headers?.host || '127.0.0.1'
+  return { method: req.method, headers: req.headers, socket: req.socket, url: `http://${host}${req.url || '/'}` }
+}
+
+/** 声明对 connection 的依赖；老宿主没有这个服务时静默跳过。 */
+function installRequestGate(ctx) {
+  try {
+    ctx.inject?.(['connection', 'connection.authentication'], (loginCtx) => {
+      gateCtx = loginCtx
+      return () => { if (gateCtx === loginCtx) gateCtx = null }
+    })
+  } catch {
+    // 没有 connection：仅靠 loopback + 自定义头
+  }
+}
+
+/**
+ * 走宿主准入校验。返回 HTTP 状态码表示拒绝；undefined 表示宿主放行或没有该服务。
+ * 0.2.3 起是 connection.admit(request)，更早的版本是 connection.requestRejection(request)。
+ */
+function hostRejection(ctx, req) {
+  let connection
+  try {
+    connection = (gateCtx ?? ctx).get?.('connection')
+  } catch {
+    return undefined
+  }
+  if (connection === undefined || connection === null) return undefined
+  try {
+    if (typeof connection.requestRejection === 'function') {
+      const code = connection.requestRejection(req)
+      return typeof code === 'number' ? code : undefined
+    }
+    if (typeof connection.admit === 'function') {
+      const answer = connection.admit(admissionFacts(req))
+      if (typeof answer?.rejection === 'number') return answer.rejection
+      // admit 无返回视为通过；其余异常形状按拒绝处理
+      return answer === undefined ? 403 : undefined
+    }
+  } catch {
+    return 403
+  }
+  return undefined
+}
 
 /** 工具/面板都需要的服务；tools 缺席不该让整个插件挂掉，故只强依赖 webServer。 */
 export const inject = ['webServer']
@@ -95,8 +146,12 @@ async function readBody(req) {
 }
 
 /** 统一的 RPC handler：POST /dsh-baidu-backup/rpc/<method>。 */
-async function rpcHandler(req, res) {
+async function rpcHandler(ctx, req, res) {
   try {
+    const rejection = hostRejection(ctx, req)
+    if (typeof rejection === 'number') {
+      return writeJson(res, rejection, { ok: false, error: 'rejected by host admission' })
+    }
     if (!isLoopback(req)) return writeJson(res, 403, { ok: false, error: 'forbidden host' })
     if (req.headers?.[CLIENT_HEADER] !== '1') return writeJson(res, 403, { ok: false, error: 'missing client header' })
 
@@ -181,7 +236,11 @@ function registerDefinitions(tools, defineTool) {
 }
 
 export function apply(ctx) {
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: rpcHandler }), 'baidu-backup: rpc routes')
+  installRequestGate(ctx)
+  ctx.effect(
+    () => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: (req, res) => rpcHandler(ctx, req, res) }),
+    'baidu-backup: rpc routes',
+  )
   // 插件加载时把上次异常退出遗留的「运行中」状态改成已中断，面板才不会卡住
   void recoverInterruptedJob().catch((err) => console.warn('[baidu-backup] 恢复中断状态失败:', err?.message || err))
   ctx.effect(() => {
