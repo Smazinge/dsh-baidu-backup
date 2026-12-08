@@ -1,7 +1,7 @@
-url: https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup
-name: YOUR_GITHUB_USER/dsh-baidu-backup
+url: https://github.com/Smazinge/dsh-baidu-backup
+name: Smazinge/dsh-baidu-backup
 category: tools
 description:
   en: Backs up the DSH data directory and any chosen folders to Baidu Netdisk, with a settings panel, three agent tools, full/light scan modes and scheduled runs.
   zh: 把 DSH 数据目录与自选文件夹备份到百度网盘，带设置面板、三个 agent 工具、全量/轻量模式与定时备份。
-icon: https://raw.githubusercontent.com/YOUR_GITHUB_USER/dsh-baidu-backup/main/assets/icon-180.png
+icon: https://raw.githubusercontent.com/Smazinge/dsh-baidu-backup/main/assets/icon-180.png
