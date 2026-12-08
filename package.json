@@ -49,11 +49,11 @@
   "author": "",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup.git"
+    "url": "git+https://github.com/Smazinge/dsh-baidu-backup.git"
   },
-  "homepage": "https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup#readme",
+  "homepage": "https://github.com/Smazinge/dsh-baidu-backup#readme",
   "bugs": {
-    "url": "https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup/issues"
+    "url": "https://github.com/Smazinge/dsh-baidu-backup/issues"
   },
   "engines": {
     "node": ">=22"
