@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "Baidu Netdisk Backup",
+    "description": "Incrementally back up local folders to Baidu Netdisk. A Settings panel manages app credentials, device-code authorization, backup targets and runtime options, and can plan, start, pause or stop a backup while showing live progress. Also registers the baidu_status, baidu_plan and baidu_backup agent tools. Files with the same name and size are skipped.",
+    "detail": "docs/DETAIL.md"
+  },
+  "section": {
+    "label": "Baidu Backup"
+  }
+}

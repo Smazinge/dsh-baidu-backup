@@ -1,0 +1,17 @@
+{
+  "id": "dsh-baidu-backup",
+  "name": "dsh-baidu-backup",
+  "version": "1.1.0",
+  "description": {
+    "en": "Incrementally back up local folders to Baidu Netdisk. Settings panel plus baidu_status / baidu_plan / baidu_backup agent tools.",
+    "zh": "把本地目录增量备份到百度网盘：设置面板 + baidu_status / baidu_plan / baidu_backup 三个 agent 工具。"
+  },
+  "license": "MIT",
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+  },
+  "components": {
+    "host": "host/index.js",
+    "client": "client.js"
+  }
+}

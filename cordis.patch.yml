@@ -1,0 +1,6 @@
+# dsh-baidu-backup bundle patch.
+# 安装（dsh plugin --profile <name> add <此目录>）后自动挂载插件行；
+# 如需覆盖配置，请在 profile 自己的 cordis.patch.yml 里写顶层裸 patch（不要包 insert）。
+- insert:
+    - id: dsh-baidu-backup
+      name: 'dsh-baidu-backup'

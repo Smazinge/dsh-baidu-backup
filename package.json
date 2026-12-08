@@ -1,0 +1,80 @@
+{
+  "name": "dsh-baidu-backup",
+  "version": "1.1.0",
+  "description": "Baidu Netdisk backup plugin for DeepSeek Harness: a Settings panel plus baidu_status / baidu_plan / baidu_backup tools. Backs up the DSH data directory in full and any number of user-chosen workspaces.",
+  "type": "module",
+  "main": "./host/index.js",
+  "exports": {
+    ".": "./host/index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "host/index.js",
+    "host/run.mjs",
+    "host/settings.mjs",
+    "host/engine/connector/progress.mjs",
+    "host/engine/connector/runner.mjs",
+    "host/engine/connector/store.mjs",
+    "host/engine/lib/appCreds.js",
+    "host/engine/lib/backends.js",
+    "host/engine/lib/baidu.js",
+    "host/engine/lib/engine.js",
+    "host/engine/lib/paths.js",
+    "host/engine/lib/quark-cli.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "assets",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "dsh.plugin.json"
+  ],
+  "keywords": [
+    "deepseek",
+    "harness",
+    "dsh",
+    "dsh-plugin",
+    "backup",
+    "baidu",
+    "baidu-netdisk",
+    "netdisk"
+  ],
+  "license": "MIT",
+  "author": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup.git"
+  },
+  "homepage": "https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup#readme",
+  "bugs": {
+    "url": "https://github.com/YOUR_GITHUB_USER/dsh-baidu-backup/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.1 <0.1.0 || >=0.2.0-rc.1 <0.3.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}

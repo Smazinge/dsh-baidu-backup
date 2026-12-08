@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "百度网盘备份",
+    "description": "把本地目录增量备份到百度网盘：在设置页提供「百度备份」面板，管理应用凭证、设备码授权、备份目标与运行参数，可预演、启动、暂停或停止备份并实时查看进度；同时向模型提供 baidu_status、baidu_plan、baidu_backup 三个工具。同名同尺寸的文件自动跳过。",
+    "detail": "docs/DETAIL.zh.md"
+  },
+  "section": {
+    "label": "百度备份"
+  }
+}
