@@ -314,6 +314,8 @@ export async function runBackupMtime({
         doneCount += 1
         // 记下这次上传的本地状态，下次据此判断"内容是否动过"
         plan.state[f.remotePath] = { size: f.size, mtimeMs: f.mtimeMs }
+        pendingState += 1
+        flushStateThrottled()
         // size 必须带上：网页端靠它累加字节数来算速度和剩余时间
         onEvent({ type: 'file-done', index: i + 1, total: toUpload.length, rel: f.rel, size: f.size, done: doneCount })
         // 每 50 个报一次进度，避免长时间无输出
@@ -343,6 +345,19 @@ export async function runBackupMtime({
     }
   }
 
+  // 边传边落基线：进程被强杀（如重启 DSH）时 catch 分支来不及执行，
+  // 没有基线下一轮就只能按远端时间粗判，会多传一批。这里每 5 秒或每 100 个落一次。
+  let stateWrites = Promise.resolve()
+  let lastStateWrite = Date.now()
+  let pendingState = 0
+  const flushStateThrottled = (force = false) => {
+    if (!force && pendingState < 100 && Date.now() - lastStateWrite < 5000) return
+    pendingState = 0
+    lastStateWrite = Date.now()
+    const snapshot = { ...plan.allState, [remoteRoot]: { ...plan.state } }
+    stateWrites = stateWrites.then(() => writeState(snapshot)).catch(() => {})
+  }
+
   const workers = Array.from({ length: Math.max(1, Math.min(concurrency, toUpload.length)) }, () => worker())
   try {
     await Promise.all(workers)
@@ -351,12 +366,16 @@ export async function runBackupMtime({
     // 等它们各自在下一个分片边界发现停止指令，再一起收尾。
     await Promise.allSettled(workers)
     // 断点与已传基线必须落盘，否则刚才传完的文件下次会被重传
+    flushStateThrottled(true)
+    await stateWrites
     await writeState({ ...plan.allState, [remoteRoot]: plan.state }).catch(() => {})
     await flushResume(true).catch(() => {})
     throw err
   }
 
   // 基线落盘：上传成功过才写，失败的不记录，下轮还会重试
+  flushStateThrottled(true)
+  await stateWrites
   await writeState({ ...plan.allState, [remoteRoot]: plan.state })
   await flushResume(true)
 

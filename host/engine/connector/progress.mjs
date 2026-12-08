@@ -30,6 +30,7 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
     current: '',
     totalFiles: 0,
     doneFiles: 0,
+    skipped: 0,
     planBytes: 0,
     uploadedBytes: 0,
     failed: 0,
@@ -137,7 +138,9 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
   function onEvent(e) {
     if (e.type === 'phase') {
       j.phase = e.message || j.phase
-      // plan 阶段才确定总量：「待传 N 个（M 字节）」
+      // plan 阶段才确定总量：「待传 N 个（M 字节）」，以及「远端 N 个已同步」
+      const skipped = /远端 (\d+) 个已同步/.exec(e.message || '')
+      if (skipped) j.skipped = Number(skipped[1])
       const m = /待传 (\d+) 个（(\d+) 字节）/.exec(e.message || '')
       if (m) {
         j.totalFiles = Number(m[1])

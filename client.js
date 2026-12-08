@@ -551,6 +551,7 @@ window.__ModuleLoader__.load({
             ? h('div', { style: C.msg },
               `${L('阶段', 'Phase')}：${job.phase || '—'}` +
               (job.doneFiles || job.totalFiles ? ` · ${job.doneFiles || 0}/${job.totalFiles || 0}` : '') +
+              (job.skipped ? ` · ${L('跳过', 'skipped')} ${job.skipped}` : '') +
               (job.failed ? ` · ${L('失败', 'failed')} ${job.failed}` : '') +
               (job.finishedAt ? ` · ${L('上次', 'last')} ${fmtTime(job.finishedAt)}` : ''),
             )
