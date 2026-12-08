@@ -196,8 +196,11 @@ export async function backup(args = {}, opts = {}) {
     reporter.finish({ result: summary, phase: failures.length ? '完成（有失败）' : '完成' })
     return summary
   } catch (err) {
-    const aborted = controller.signal.aborted
-    const message = aborted ? '已停止（中断，未传完的文件下次续传）' : err?.message || String(err)
+    // 面板「停止」走的是控制文件，不会 abort 这个 controller，
+    // 只按 signal 判断会把「用户主动停止」错记成失败。
+    const raw = err?.message || String(err)
+    const aborted = controller.signal.aborted || /备份已取消|已停止|ABORTED|中止/.test(raw)
+    const message = aborted ? '已停止（中断，未传完的文件下次续传）' : raw
     reporter.finish({ error: message, phase: aborted ? '已停止' : '失败' })
     if (aborted) return { aborted: true, text: message, uploaded, uploadedBytes, failures, reports }
     throw err

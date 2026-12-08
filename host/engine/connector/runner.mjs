@@ -21,7 +21,9 @@ const MTIME_SKEW_MS = 2_000
  * 返回待传清单，并把"同尺寸但本地更新过"单独计数，便于向用户解释。
  */
 export async function planBackup({ accessToken, localRoot, remoteRoot, excludes = [], includeAll = false, maxFileSize = 0 }) {
+  const scanStartedAt = Date.now()
   const { files, skipped: scanSkipped } = await scanLocal(localRoot, { excludes, includeAll, maxFileSize })
+  const scanMs = Date.now() - scanStartedAt
   const scannedBytes = files.reduce((s, f) => s + f.size, 0)
 
   let remoteMap = new Map()
@@ -29,6 +31,7 @@ export async function planBackup({ accessToken, localRoot, remoteRoot, excludes 
   // 区分「根目录被删/改名」和「列举失败」——对用户的指引完全不同
   const remoteMeta = {}
   let rootMissing = false
+  const listStartedAt = Date.now()
   try {
     remoteMap = await listRemoteRecursive(accessToken, remoteRoot, { meta: remoteMeta })
     rootMissing = Boolean(remoteMeta.rootMissing)
@@ -37,6 +40,7 @@ export async function planBackup({ accessToken, localRoot, remoteRoot, excludes 
     remoteError = err?.message || String(err)
   }
 
+  const listMs = Date.now() - listStartedAt
   const { toUpload, unchanged, extraRemote } = diffPlan(files, remoteMap, remoteRoot, { backend: 'baidu' })
 
   // ---- 内容变动复核：本地基线优先，缺失时退回远端时间粗判 ----
@@ -81,6 +85,8 @@ export async function planBackup({ accessToken, localRoot, remoteRoot, excludes 
     remoteRoot,
     scannedFiles: files.length,
     scannedBytes,
+    scanMs,
+    listMs,
     toUpload,
     unchanged: stillUnchanged,
     extraRemote,
@@ -155,6 +161,7 @@ export async function runBackupMtime({
 }) {
   onEvent({ type: 'phase', phase: 'scan', message: `扫描 ${localRoot}` })
   const plan = await planBackup({ accessToken, localRoot, remoteRoot, excludes, includeAll, maxFileSize })
+  onEvent({ type: 'timing', scanMs: plan.scanMs, listMs: plan.listMs })
   onEvent({
     type: 'phase',
     phase: 'plan',

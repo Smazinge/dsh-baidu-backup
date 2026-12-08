@@ -136,7 +136,11 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
 
   /** 接 runBackupMtime 的 onEvent。 */
   function onEvent(e) {
-    if (e.type === 'phase') {
+    if (e.type === 'timing') {
+      // 让面板能分开看「扫描/列举」与「上传」，慢的时候知道卡在哪一段
+      j.timing = { scanMs: e.scanMs || 0, listMs: e.listMs || 0 }
+      publish(true)
+    } else if (e.type === 'phase') {
       j.phase = e.message || j.phase
       // plan 阶段才确定总量：「待传 N 个（M 字节）」，以及「远端 N 个已同步」
       const skipped = /远端 (\d+) 个已同步/.exec(e.message || '')
@@ -275,6 +279,8 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
   }
 
   function finish({ result = null, error = null, phase = null } = {}) {
+    // 用户主动停止不是失败：清掉错误，否则面板会把停止显示成「失败」
+    if (phase === '已停止') error = null
     if (!j.running) return // 幂等：失败路径可能先 finish 再抛错
     if (flushTimer) {
       clearTimeout(flushTimer)

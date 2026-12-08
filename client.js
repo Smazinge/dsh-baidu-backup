@@ -559,6 +559,11 @@ window.__ModuleLoader__.load({
           !job
             ? h('div', { style: C.msg }, L('还没有备份记录，先点「预演」看看要传多少。', 'No backup yet. Run Plan to see the workload.'))
             : null,
+          job?.timing
+            ? h('div', { style: C.msg },
+              L('扫描', 'Scan') + ` ${(job.timing.scanMs / 1000).toFixed(1)}s · ` +
+              L('列举', 'List') + ` ${(job.timing.listMs / 1000).toFixed(1)}s`)
+            : null,
           job?.error ? h('div', { style: C.err }, job.error) : null,
           job?.result?.failures?.length
             ? h('div', { style: C.msg },
