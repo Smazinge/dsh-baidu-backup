@@ -15,7 +15,8 @@
 // - 自定义头 x-dsh-baidu-backup:1，跨站表单无法设置，挡住 CSRF。
 // - 方法白名单 + 参数在 settings/run 层再做具体校验。
 
-import { jobSnapshot, plan, status, backup, runScheduledBackup } from './run.mjs'
+import { jobSnapshot, plan, status, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
+import { clearControl } from './engine/connector/store.mjs'
 import * as settings from './settings.mjs'
 
 const PREFIX = '/dsh-baidu-backup'
@@ -45,8 +46,12 @@ const OPS = {
 let running = false
 async function startBackup(args = {}) {
   if (running) return { started: false, reason: '已有备份任务在运行' }
+  // 重启后 job.json 可能残留 running:true（旧进程已不在），不能因此拒绝启动
+  await recoverInterruptedJob()
   const snapshot = await jobSnapshot()
-  if (snapshot?.running) return { started: false, reason: '检测到已有备份任务在运行' }
+  if (jobIsLive(snapshot)) return { started: false, reason: '检测到已有备份任务在运行' }
+  // 清掉上一次残留的暂停/停止指令，否则新任务一开始就会被判为取消
+  await clearControl().catch(() => {})
   running = true
   // 故意不 await：让 HTTP 立即返回，任务在后台跑到 quiescence。
   void backup({ ...args, trigger: 'panel' })
@@ -177,6 +182,8 @@ function registerDefinitions(tools, defineTool) {
 
 export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: rpcHandler }), 'baidu-backup: rpc routes')
+  // 插件加载时把上次异常退出遗留的「运行中」状态改成已中断，面板才不会卡住
+  void recoverInterruptedJob().catch((err) => console.warn('[baidu-backup] 恢复中断状态失败:', err?.message || err))
   ctx.effect(() => {
     const tick = () => {
       runScheduledBackup().catch((err) => console.warn('[baidu-backup] 定时备份异常:', err?.message || err))

@@ -81,6 +81,7 @@ node tools/smoke-target-v5.mjs     # target model + migration
 node tools/smoke-target-rpc-v5.mjs # target validation over RPC
 node tools/smoke-schedule.mjs      # scheduled backup
 node tools/smoke-dsh-symlinks.mjs  # full-scan symlink handling
+node tools/smoke-recovery.mjs      # interrupted-job recovery after restart
 ```
 
 ## License

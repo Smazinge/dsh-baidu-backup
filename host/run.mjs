@@ -7,7 +7,7 @@
 // 本文件不依赖 DSH 宿主，纯 Node ESM，可直接被独立脚本复用。
 
 import { createJobReporter } from './engine/connector/progress.mjs'
-import { activeTargets, ensureToken, loadConfig, resolveCreds, describeToken, readJob, normalizeWorkspaceTargets, defaultTargets, saveConfig } from './engine/connector/store.mjs'
+import { activeTargets, clearControl, ensureToken, loadConfig, resolveCreds, describeToken, readJob, normalizeWorkspaceTargets, defaultTargets, saveConfig, writeJob } from './engine/connector/store.mjs'
 import { planBackup, runBackupMtime } from './engine/connector/runner.mjs'
 import { userInfo, quota } from './engine/lib/baidu.js'
 
@@ -247,6 +247,40 @@ export async function runScheduledBackup({ onEvent } = {}) {
   } catch (err) {
     return { ran: false, reason: err?.message || String(err), nextAt }
   }
+}
+
+/** 判断任务是否真的在跑：重启后残留的 running 标记不算。 */
+export function jobIsLive(snapshot) {
+  if (!snapshot || !snapshot.running) return false
+  const pid = Number(snapshot.pid) || 0
+  if (!pid) return true
+  if (pid === process.pid) return true
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    // EPERM 表示进程存在但无权操作，仍算活着
+    return err?.code === 'EPERM'
+  }
+}
+
+/** 把重启/崩溃遗留的「正在运行」改成已中断，避免挡住下一次备份。 */
+export async function recoverInterruptedJob() {
+  const snapshot = await readJob()
+  if (!snapshot?.running || jobIsLive(snapshot)) return { recovered: false }
+  const next = {
+    ...snapshot,
+    running: false,
+    stopping: false,
+    paused: false,
+    pid: 0,
+    finishedAt: snapshot.finishedAt || Date.now(),
+    phase: `已中断（${snapshot.doneFiles || 0}/${snapshot.totalFiles || 0}）`,
+    error: '上次备份在 DSH 重启时中断，点「开始备份」可继续；已传完的文件不会重传。',
+  }
+  await writeJob(next).catch(() => {})
+  await clearControl().catch(() => {})
+  return { recovered: true, snapshot: next }
 }
 
 /** 只读任务快照：面板轮询用，不触发任何网络请求。 */

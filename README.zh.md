@@ -81,6 +81,7 @@ node tools/smoke-target-v5.mjs     # 目标模型与迁移
 node tools/smoke-target-rpc-v5.mjs # 目标校验
 node tools/smoke-schedule.mjs      # 定时备份
 node tools/smoke-dsh-symlinks.mjs  # 全量扫描的符号链接处理
+node tools/smoke-recovery.mjs      # 重启后中断任务的恢复
 ```
 
 ## 许可
