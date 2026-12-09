@@ -547,7 +547,10 @@ window.__ModuleLoader__.load({
               h('span', { style: C.statValue }, running ? fmtEta(job?.etaSeconds) : '—'),
             ),
           ),
-          h('div', { style: C.bar }, h('div', { style: { ...C.barFill, width: `${pct}%` } })),
+          // 只要不在运行就不显示进度条：任务结束后留着满条会被误读成还没完
+          running || job?.paused
+            ? h('div', { style: C.bar }, h('div', { style: { ...C.barFill, width: `${pct}%` } }))
+            : null,
           job
             ? h('div', { style: C.msg },
               `${L('阶段', 'Phase')}：${job.phase || '—'}` +
