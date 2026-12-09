@@ -17,6 +17,10 @@
 //   x-dsh-baidu-backup:1（跨站表单无法设置该头，挡住 CSRF）。
 // - 方法白名单 + 参数在 settings/run 层再做具体校验。
 
+import { writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
 import { jobSnapshot, plan, status, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
 import { clearControl } from './engine/connector/store.mjs'
 import * as settings from './settings.mjs'
@@ -24,24 +28,9 @@ import * as settings from './settings.mjs'
 const PREFIX = '/dsh-baidu-backup'
 const CLIENT_HEADER = 'x-dsh-baidu-backup'
 
-// 宿主的 connection 服务要单独声明 authentication，否则 admit 读登录态会抛错。
-let gateCtx = null
-
 function admissionFacts(req) {
   const host = req.headers?.host || '127.0.0.1'
   return { method: req.method, headers: req.headers, socket: req.socket, url: `http://${host}${req.url || '/'}` }
-}
-
-/** 声明对 connection 的依赖；老宿主没有这个服务时静默跳过。 */
-function installRequestGate(ctx) {
-  try {
-    ctx.inject?.(['connection', 'connection.authentication'], (loginCtx) => {
-      gateCtx = loginCtx
-      return () => { if (gateCtx === loginCtx) gateCtx = null }
-    })
-  } catch {
-    // 没有 connection：仅靠 loopback + 自定义头
-  }
 }
 
 /**
@@ -51,7 +40,7 @@ function installRequestGate(ctx) {
 function hostRejection(ctx, req) {
   let connection
   try {
-    connection = (gateCtx ?? ctx).get?.('connection')
+    connection = ctx.get?.('connection')
   } catch {
     return undefined
   }
@@ -236,7 +225,10 @@ function registerDefinitions(tools, defineTool) {
 }
 
 export function apply(ctx) {
-  installRequestGate(ctx)
+  // 启动标记：文件出现即证明宿主半身已加载
+  try {
+    writeFileSync(join(homedir(), '.dsh', 'baidu-backup-startup.json'), JSON.stringify({ at: Date.now(), pid: process.pid }))
+  } catch { /* 标记失败不影响加载 */ }
   ctx.effect(
     () => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: (req, res) => rpcHandler(ctx, req, res) }),
     'baidu-backup: rpc routes',
