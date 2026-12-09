@@ -49,6 +49,7 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
   let samples = []
   let completedBytes = 0 // 已完整传完的文件字节和
   const inFlight = new Map() // rel → 当前文件已传的分片字节
+  let inFlightBytes = 0
   let lastWrite = 0
   let flushTimer = null
   // 控制状态：stopRequested 一旦为真就不再恢复，用于「停止传输」
@@ -56,9 +57,8 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
   let pauseWaiters = []
 
   function recount() {
-    let extra = 0
-    for (const v of inFlight.values()) extra += v
-    j.uploadedBytes = completedBytes + extra
+    // 热路径只维护增量，不每个分片都遍历所有并发文件。
+    j.uploadedBytes = completedBytes + inFlightBytes
   }
 
   function sample() {
@@ -129,6 +129,7 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
     j.vanished = 0
     completedBytes = 0
     inFlight.clear()
+    inFlightBytes = 0
     samples = []
     j.rate = 0
     publish(true)
@@ -163,27 +164,34 @@ export function createJobReporter({ trigger = 'manual', targets = [], onChange =
     } else if (e.type === 'file-start') {
       j.current = e.rel
       if (e.total) j.totalFiles = e.total
+      if (inFlight.has(e.rel)) inFlightBytes -= inFlight.get(e.rel)
       inFlight.set(e.rel, 0)
+      recount()
       publish()
     } else if (e.type === 'file-progress') {
       // 并发上传时多个文件同时在传，按 rel 分别累计
-      inFlight.set(e.rel, Math.max(0, Math.min(e.uploadedBytes || 0, e.size || 0)))
+      const nextBytes = Math.max(0, Math.min(e.uploadedBytes || 0, e.size || 0))
+      inFlightBytes += nextBytes - (inFlight.get(e.rel) || 0)
+      inFlight.set(e.rel, nextBytes)
       recount()
       sample()
       publish()
     } else if (e.type === 'file-done') {
       completedBytes += e.size || 0
+      inFlightBytes -= inFlight.get(e.rel) || 0
       inFlight.delete(e.rel)
       recount()
       j.doneFiles += 1
       sample()
       publish()
     } else if (e.type === 'file-fail') {
+      inFlightBytes -= inFlight.get(e.rel) || 0
       inFlight.delete(e.rel)
       recount()
       j.failed += 1
       publish()
     } else if (e.type === 'file-vanished') {
+      inFlightBytes -= inFlight.get(e.rel) || 0
       inFlight.delete(e.rel)
       recount()
       j.vanished += 1

@@ -201,6 +201,13 @@ export async function userInfo(accessToken) {
 export async function listRemoteRecursive(accessToken, dir, { concurrency = 6, onProgress, meta } = {}) {
   const out = new Map()
   const limit = 1000
+  let listedDirs = 0
+  let listedFiles = 0
+  let pages = 0
+  let retries = 0
+  const emitProgress = (extra = {}) => {
+    if (typeof onProgress === 'function') onProgress({ dirs: listedDirs, files: listedFiles, pages, retries, ...extra })
+  }
   // 记录"根目录是否确认不存在"，供调用方区分「被删了」和「查不到」
   const info = meta && typeof meta === 'object' ? meta : {}
   info.rootMissing = false
@@ -216,6 +223,8 @@ export async function listRemoteRecursive(accessToken, dir, { concurrency = 6, o
         const data = await readJson(res)
         if (data.errno === -9 || data.errno === 31066) return { missing: true, list: [] }
         if (data.errno === 31034) {
+          retries += 1
+          emitProgress({ retryReason: `百度限流 ${d}` })
           // 频率限制：退避重试
           if (attempt >= 8) throw new BaiduError(`列举触发频率限制（errno=31034）：${d}`, { errno: 31034, body: data })
           await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)))
@@ -228,6 +237,8 @@ export async function listRemoteRecursive(accessToken, dir, { concurrency = 6, o
       } catch (err) {
         if (err instanceof BaiduError) throw err
         // fetch failed / terminated 等网络抖动同样退避
+        retries += 1
+        emitProgress({ retryReason: err?.message || String(err) })
         if (attempt >= 6) throw err
         await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)))
       }
@@ -235,6 +246,8 @@ export async function listRemoteRecursive(accessToken, dir, { concurrency = 6, o
   }
 
   async function listDir(d) {
+    listedDirs += 1
+    emitProgress()
     const items = []
     let start = 0
     for (;;) {
@@ -245,6 +258,9 @@ export async function listRemoteRecursive(accessToken, dir, { concurrency = 6, o
         return []
       }
       items.push(...list)
+      listedFiles += list.filter((item) => item.isdir !== 1).length
+      pages += 1
+      emitProgress()
       if (list.length < limit) break
       start += limit
     }
@@ -272,7 +288,7 @@ export async function listRemoteRecursive(accessToken, dir, { concurrency = 6, o
           if (isdir) queue.push(p)
         }
       })
-      if (typeof onProgress === 'function') onProgress({ dirs: out.size })
+      emitProgress({ entries: out.size })
     }
   }
   return out

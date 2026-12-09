@@ -69,7 +69,7 @@ export function resolveTargets(cfg, args = {}) {
 }
 
 /** 预演：只扫描与比对，不上传。返回结构化结果给面板渲染。 */
-export async function plan(args = {}) {
+export async function plan(args = {}, { onProgress = () => {} } = {}) {
   const cfg = await loadConfig()
   const token = await accessToken()
   const list = resolveTargets(cfg, args)
@@ -84,11 +84,15 @@ export async function plan(args = {}) {
       excludes: t.excludes || [],
       includeAll: t.includes === true,
       maxFileSize: t.includes === true ? 0 : Math.round((args.maxFileSizeMb ?? cfg.maxFileSizeMb ?? 3900) * 1024 * 1024),
+      onProgress: (progress) => onProgress({ target: t.label || t.key, ...progress }),
     })
     totalFiles += r.toUploadFiles
     totalBytes += r.toUploadBytes
     rows.push({
       key: t.key,
+      scanMs: r.scanMs,
+      listMs: r.listMs,
+      listCacheHit: r.listCacheHit,
       label: t.label,
       local: t.local,
       remote: t.remote,

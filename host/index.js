@@ -87,17 +87,23 @@ const OPS = {
 // 面板触发的备份是长任务：立即返回 started，前端轮询 backup.job 看进度。
 let running = false
 // 预演可能耗时数分钟（远端列举），放到后台跑，面板立即拿到响应
-let planState = { running: false, startedAt: 0, phase: '', result: null, error: null }
+let planState = { running: false, startedAt: 0, phase: '', result: null, error: null, progress: null }
 
 function startPlan(args = {}) {
   if (planState.running) return { started: false, reason: '预演进行中' }
   const startedAt = Date.now()
-  planState = { running: true, startedAt, phase: '扫描本地目录…', result: null, error: null }
+  planState = { running: true, startedAt, phase: '扫描本地目录…', result: null, error: null, progress: null }
   const timer = setInterval(() => {
-    planState.phase = `列举远端并比对中…${Math.round((Date.now() - startedAt) / 1000)}s`
+    const elapsed = Math.round((Date.now() - startedAt) / 1000)
+    if (!planState.progress) planState.phase = `扫描本地目录…${elapsed}s`
+    else planState.phase = `列举远端：${planState.progress.files || 0} 个文件 / ${planState.progress.dirs || 0} 个目录 · ${elapsed}s`
   }, 1000)
-  void plan(args)
-    .then((result) => { planState.result = result; planState.phase = '完成' })
+  void plan(args, { onProgress: (progress) => {
+    planState.progress = progress
+    const retry = progress.retryReason ? `；重试 ${progress.retries || 1} 次：${progress.retryReason}` : ''
+    planState.phase = `列举远端：${progress.files || 0} 个文件 / ${progress.dirs || 0} 个目录${retry}`
+  } })
+    .then((result) => { planState.result = result; planState.phase = '完成'; planState.progress = null })
     .catch((err) => { planState.error = err?.message || String(err); planState.phase = '失败' })
     .finally(() => { clearInterval(timer); planState.running = false })
   return { started: true }

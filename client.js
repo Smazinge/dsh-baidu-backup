@@ -581,7 +581,7 @@ window.__ModuleLoader__.load({
           planResult
             ? h('div', { style: C.msg },
               `${L('待传', 'To upload')} ${planResult.totalFiles} ${L('个文件', 'files')} / ${fmtBytes(planResult.totalBytes)}` +
-              planResult.rows.map((r) => `\n${r.label}：${r.toUploadFiles} / ${fmtBytes(r.toUploadBytes)}（${L('跳过', 'skip')} ${r.unchanged}）`).join(''),
+              planResult.rows.map((r) => `\n${r.label}：${r.toUploadFiles} / ${fmtBytes(r.toUploadBytes)}（${L('跳过', 'skip')} ${r.unchanged}；${r.listCacheHit ? L('复用远端列表', 'cached listing') : `${L('列举', 'listed')} ${(r.listMs / 1000).toFixed(1)}s`}）`).join(''),
             )
             : null,
           h('div', { style: C.row },

@@ -7,6 +7,8 @@
 //
 // 复用的是 engine 已导出的 scanLocal / diffPlan / remotePathFor，不修改原插件。
 
+import { createHash } from 'node:crypto'
+
 import { hashFile, listRemoteRecursive, uploadFile } from '../lib/baidu.js'
 import { diffPlan, ensureRemoteDirs, scanLocal } from '../lib/engine.js'
 import { STATE_FILE, readResume, readState, writeResume, writeState } from './store.mjs'
@@ -19,16 +21,35 @@ const MTIME_SKEW_MS = 2_000
 // 远端列举结果缓存：同一目录短时间重复预演不必重新爬整棵树
 const LISTING_CACHE = new Map()
 const LISTING_TTL_MS = 180_000
+function listingCacheKey(accessToken, remoteRoot) {
+  const accountKey = createHash('sha256').update(String(accessToken)).digest('hex').slice(0, 16)
+  return `${accountKey}:${remoteRoot}`
+}
+export function getCachedRemoteListing(accessToken, remoteRoot, now = Date.now()) {
+  const key = listingCacheKey(accessToken, remoteRoot)
+  const cached = LISTING_CACHE.get(key)
+  if (!cached) return null
+  if (now - cached.at >= LISTING_TTL_MS) {
+    LISTING_CACHE.delete(key)
+    return null
+  }
+  return { map: cached.map, rootMissing: cached.rootMissing, ageMs: now - cached.at }
+}
+export function cacheRemoteListing(accessToken, remoteRoot, map, rootMissing = false, now = Date.now()) {
+  LISTING_CACHE.set(listingCacheKey(accessToken, remoteRoot), { at: now, map, rootMissing })
+  while (LISTING_CACHE.size > 8) LISTING_CACHE.delete(LISTING_CACHE.keys().next().value)
+}
 export function invalidateListingCache(remoteRoot) {
-  if (remoteRoot) LISTING_CACHE.delete(remoteRoot)
-  else LISTING_CACHE.clear()
+  if (remoteRoot) {
+    for (const key of LISTING_CACHE.keys()) if (key.endsWith(`:${remoteRoot}`)) LISTING_CACHE.delete(key)
+  } else LISTING_CACHE.clear()
 }
 
 /**
  * 扫描 + 比对，不传任何东西。
  * 返回待传清单，并把"同尺寸但本地更新过"单独计数，便于向用户解释。
  */
-export async function planBackup({ accessToken, localRoot, remoteRoot, excludes = [], includeAll = false, maxFileSize = 0 }) {
+export async function planBackup({ accessToken, localRoot, remoteRoot, excludes = [], includeAll = false, maxFileSize = 0, onProgress }) {
   const scanStartedAt = Date.now()
   const { files, skipped: scanSkipped } = await scanLocal(localRoot, { excludes, includeAll, maxFileSize })
   const scanMs = Date.now() - scanStartedAt
@@ -40,15 +61,23 @@ export async function planBackup({ accessToken, localRoot, remoteRoot, excludes 
   const remoteMeta = {}
   let rootMissing = false
   const listStartedAt = Date.now()
-  const cached = LISTING_CACHE.get(remoteRoot)
+  let listCacheHit = false
   try {
-    if (cached && Date.now() - cached.at < LISTING_TTL_MS) {
-      remoteMap = new Map(cached.map)
+    const cached = getCachedRemoteListing(accessToken, remoteRoot)
+    if (cached) {
+      // 缓存 Map 只在本模块内部只读使用，直接引用，避免复制数万条记录。
+      remoteMap = cached.map
+      listCacheHit = true
       rootMissing = Boolean(cached.rootMissing)
+      onProgress?.({ cacheHit: true, files: remoteMap.size, dirs: 0, pages: 0, retries: 0 })
     } else {
-      remoteMap = await listRemoteRecursive(accessToken, remoteRoot, { meta: remoteMeta, concurrency: 10 })
+      remoteMap = await listRemoteRecursive(accessToken, remoteRoot, {
+        meta: remoteMeta,
+        concurrency: 10,
+        onProgress,
+      })
       rootMissing = Boolean(remoteMeta.rootMissing)
-      LISTING_CACHE.set(remoteRoot, { at: Date.now(), map: remoteMap, rootMissing })
+      cacheRemoteListing(accessToken, remoteRoot, remoteMap, rootMissing)
     }
   } catch (err) {
     // 列举失败：按全量估算，别让预演直接失败；真实备份会走安全闸门中止
@@ -102,6 +131,7 @@ export async function planBackup({ accessToken, localRoot, remoteRoot, excludes 
     scannedBytes,
     scanMs,
     listMs,
+    listCacheHit,
     toUpload,
     unchanged: stillUnchanged,
     extraRemote,
@@ -175,7 +205,10 @@ export async function runBackupMtime({
   waitWhilePaused = async () => false,
 }) {
   onEvent({ type: 'phase', phase: 'scan', message: `扫描 ${localRoot}` })
-  const plan = await planBackup({ accessToken, localRoot, remoteRoot, excludes, includeAll, maxFileSize })
+  const plan = await planBackup({
+    accessToken, localRoot, remoteRoot, excludes, includeAll, maxFileSize,
+    onProgress: (progress) => onEvent({ type: 'remote-list-progress', ...progress }),
+  })
   onEvent({ type: 'timing', scanMs: plan.scanMs, listMs: plan.listMs })
   onEvent({
     type: 'phase',
@@ -331,6 +364,7 @@ export async function runBackupMtime({
             await new Promise((r) => setTimeout(r, 1500 * attempt))
           }
         }
+        invalidateListingCache(remoteRoot)
         result.uploaded += 1
         result.uploadedBytes += f.size
         doneCount += 1
