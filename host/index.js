@@ -75,6 +75,8 @@ const OPS = {
   'auth.clear': () => settings.authClear(),
   'backup.status': () => status(),
   'backup.plan': (p) => plan(p),
+  'backup.plan.start': (p) => startPlan(p),
+  'backup.plan.result': () => planState,
   'backup.job': () => jobSnapshot(),
   'backup.control': (p) => settings.control(p?.action),
   'schedule.save': (p) => settings.setSchedule(p),
@@ -84,6 +86,23 @@ const OPS = {
 
 // 面板触发的备份是长任务：立即返回 started，前端轮询 backup.job 看进度。
 let running = false
+// 预演可能耗时数分钟（远端列举），放到后台跑，面板立即拿到响应
+let planState = { running: false, startedAt: 0, phase: '', result: null, error: null }
+
+function startPlan(args = {}) {
+  if (planState.running) return { started: false, reason: '预演进行中' }
+  const startedAt = Date.now()
+  planState = { running: true, startedAt, phase: '扫描本地目录…', result: null, error: null }
+  const timer = setInterval(() => {
+    planState.phase = `列举远端并比对中…${Math.round((Date.now() - startedAt) / 1000)}s`
+  }, 1000)
+  void plan(args)
+    .then((result) => { planState.result = result; planState.phase = '完成' })
+    .catch((err) => { planState.error = err?.message || String(err); planState.phase = '失败' })
+    .finally(() => { clearInterval(timer); planState.running = false })
+  return { started: true }
+}
+
 async function startBackup(args = {}) {
   if (running) return { started: false, reason: '已有备份任务在运行' }
   // 重启后 job.json 可能残留 running:true（旧进程已不在），不能因此拒绝启动

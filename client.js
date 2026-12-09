@@ -216,6 +216,7 @@ window.__ModuleLoader__.load({
       const [picker, setPicker] = React.useState(null)
       const [auth, setAuth] = React.useState(null)
       const [planResult, setPlanResult] = React.useState(null)
+      const [planPhase, setPlanPhase] = React.useState('')
 
       const refresh = React.useCallback(async () => {
         try {
@@ -571,6 +572,9 @@ window.__ModuleLoader__.load({
               job.result.failures.slice(0, 5).map((f) => `\n· ${f.rel || f.target}：${f.error || ''}`).join(''),
             )
             : null,
+          planPhase
+            ? h('div', { style: C.msg }, `${L('预演进度', 'Plan progress')}：${planPhase}`)
+            : null,
           planResult
             ? h('div', { style: C.msg },
               `${L('待传', 'To upload')} ${planResult.totalFiles} ${L('个文件', 'files')} / ${fmtBytes(planResult.totalBytes)}` +
@@ -580,7 +584,24 @@ window.__ModuleLoader__.load({
           h('div', { style: C.row },
             h(Btn, {
               disabled: busy === 'plan' || running || !authorized,
-              onClick: () => run('plan', async () => { setPlanResult(await rpc('backup.plan')) }),
+              onClick: () => run('plan', async () => {
+                const started = await rpc('backup.plan.start')
+                if (started?.started === false) {
+                  setNotice({ kind: 'ok', text: L('预演已在进行中', 'A plan run is already in progress') })
+                  return
+                }
+                for (;;) {
+                  const st = await rpc('backup.plan.result')
+                  setPlanPhase(st?.phase || '')
+                  if (!st?.running) {
+                    if (st?.error) throw new Error(st.error)
+                    setPlanResult(st?.result || null)
+                    setPlanPhase('')
+                    break
+                  }
+                  await new Promise((r) => setTimeout(r, 1000))
+                }
+              }),
             }, busy === 'plan' ? L('预演中…', 'Planning…') : L('预演', 'Plan')),
             h(Btn, {
               variant: 'primary', disabled: busy === 'start' || running || !authorized,

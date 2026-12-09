@@ -207,8 +207,18 @@ export async function backup(args = {}, opts = {}) {
   }
 }
 
-/** 账号与容量：面板「账号」卡片用。 */
-export async function status() {
+let statusCache = null
+const STATUS_TTL_MS = 60_000
+
+/** 账号与容量：面板「账号」卡片用。60 秒内复用，避免每次刷新都打限额接口。 */
+export async function status({ fresh = false } = {}) {
+  if (!fresh && statusCache && Date.now() - statusCache.at < STATUS_TTL_MS) return statusCache.value
+  const value = await statusUncached()
+  statusCache = { at: Date.now(), value }
+  return value
+}
+
+async function statusUncached() {
   const tok = await describeToken().catch(() => ({ present: false, daysLeft: null }))
   if (!tok.present) return { authorized: false, daysLeft: null }
   const token = await accessToken()

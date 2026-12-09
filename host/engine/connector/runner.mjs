@@ -16,6 +16,14 @@ const BLOCK_SIZE = 4 * 1024 * 1024
 // 时间戳容差：文件系统秒级粒度 + 服务器与本机时钟差，太小会造成反复重传
 const MTIME_SKEW_MS = 2_000
 
+// 远端列举结果缓存：同一目录短时间重复预演不必重新爬整棵树
+const LISTING_CACHE = new Map()
+const LISTING_TTL_MS = 180_000
+export function invalidateListingCache(remoteRoot) {
+  if (remoteRoot) LISTING_CACHE.delete(remoteRoot)
+  else LISTING_CACHE.clear()
+}
+
 /**
  * 扫描 + 比对，不传任何东西。
  * 返回待传清单，并把"同尺寸但本地更新过"单独计数，便于向用户解释。
@@ -32,9 +40,16 @@ export async function planBackup({ accessToken, localRoot, remoteRoot, excludes 
   const remoteMeta = {}
   let rootMissing = false
   const listStartedAt = Date.now()
+  const cached = LISTING_CACHE.get(remoteRoot)
   try {
-    remoteMap = await listRemoteRecursive(accessToken, remoteRoot, { meta: remoteMeta })
-    rootMissing = Boolean(remoteMeta.rootMissing)
+    if (cached && Date.now() - cached.at < LISTING_TTL_MS) {
+      remoteMap = new Map(cached.map)
+      rootMissing = Boolean(cached.rootMissing)
+    } else {
+      remoteMap = await listRemoteRecursive(accessToken, remoteRoot, { meta: remoteMeta, concurrency: 10 })
+      rootMissing = Boolean(remoteMeta.rootMissing)
+      LISTING_CACHE.set(remoteRoot, { at: Date.now(), map: remoteMap, rootMissing })
+    }
   } catch (err) {
     // 列举失败：按全量估算，别让预演直接失败；真实备份会走安全闸门中止
     remoteError = err?.message || String(err)
@@ -380,6 +395,7 @@ export async function runBackupMtime({
     throw err
   }
 
+  invalidateListingCache(remoteRoot)
   // 基线落盘：上传成功过才写，失败的不记录，下轮还会重试
   flushStateThrottled(true)
   await stateWrites
