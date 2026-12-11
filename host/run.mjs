@@ -256,13 +256,30 @@ export async function runScheduledBackup({ onEvent } = {}) {
 
   const hours = Number(schedule.intervalHours) > 0 ? Number(schedule.intervalHours) : 72
   const nextAt = Date.now() + hours * 3600_000
+
+  // 先做凭据前置检查：定时在后台跑，失败不能静默，要把可操作的原因写回配置给面板看。
+  let preflight = ''
+  if (!resolveCreds(cfg)) {
+    preflight = '缺少应用凭证：请到「应用凭证」填写你自己的 AppKey 与 SecretKey 并保存。'
+  } else {
+    const tok = await describeToken().catch(() => null)
+    if (!tok?.present) preflight = '网盘未授权：请到「授权网盘」重新走一遍设备码授权。'
+  }
+
+  const lastRun = { at: Date.now(), ok: false, reason: preflight }
   // 先顺延，避免任务失败后每次都立刻重试形成风暴
-  await saveConfig({ schedule: { ...schedule, nextAt } })
+  await saveConfig({ schedule: { ...schedule, nextAt, lastRun } })
+  if (preflight) return { ran: false, reason: preflight, nextAt, lastRun }
+
   try {
     await backup({ trigger: 'schedule' }, { onEvent })
-    return { ran: true, nextAt }
+    const done = { ...lastRun, ok: true, reason: '' }
+    await saveConfig({ schedule: { ...schedule, nextAt, lastRun: done } })
+    return { ran: true, nextAt, lastRun: done }
   } catch (err) {
-    return { ran: false, reason: err?.message || String(err), nextAt }
+    const failed = { ...lastRun, reason: err?.message || String(err) }
+    await saveConfig({ schedule: { ...schedule, nextAt, lastRun: failed } }).catch(() => {})
+    return { ran: false, reason: failed.reason, nextAt, lastRun: failed }
   }
 }
 

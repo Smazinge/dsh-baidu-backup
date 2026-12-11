@@ -217,6 +217,24 @@ window.__ModuleLoader__.load({
       const [auth, setAuth] = React.useState(null)
       const [planResult, setPlanResult] = React.useState(null)
       const [planPhase, setPlanPhase] = React.useState('')
+      const [showGuide, setShowGuide] = React.useState(false)
+
+      // 在用户手势里同步开占位窗口，规避弹窗拦截；再导航到目标网址。
+      function openWeb(placeholder, url) {
+        try {
+          if (placeholder && !placeholder.closed) {
+            placeholder.opener = null
+            placeholder.location.href = url
+          } else {
+            const w = window.open(url, '_blank')
+            if (w) w.opener = null
+          }
+        } catch (e) {
+          setNotice({ kind: 'err', text: L('打开失败，请手动复制网址：', 'Open failed; copy the URL manually: ') + url })
+        }
+      }
+      const DEV_CONSOLE = 'https://pan.baidu.com/union/console/applist'
+      const AUTH_PAGE = 'https://pan.baidu.com/union/doc/'
 
       const refresh = React.useCallback(async () => {
         try {
@@ -348,7 +366,19 @@ window.__ModuleLoader__.load({
         notice ? h('div', { style: notice.kind === 'err' ? C.err : C.ok }, notice.text) : null,
 
         // ---------- 1 应用凭证
-        h(Section, { n: 1, title: L('应用凭证', 'App credentials') },
+        h(Section, {
+          n: 1, title: L('应用凭证', 'App credentials'),
+          action: h('span', { style: { display: 'flex', gap: 8 } },
+            h(Btn, {
+              variant: 'link',
+              onClick: () => setShowGuide(true),
+            }, L('📖 配置教程', '📖 Guide')),
+            h(Btn, {
+              variant: 'link',
+              onClick: () => openWeb(window.open('', '_blank'), DEV_CONSOLE),
+            }, L('打开开放平台 ↗', 'Open dev console ↗')),
+          ),
+        },
           h('p', { style: C.desc },
             L('填写百度网盘开放平台应用（个人开发者申请 1 个即可）的 AppKey / SecretKey。凭据只保存在本机，不上传任何服务器。',
               'Enter the AppKey / SecretKey of your Baidu Netdisk open-platform app. Credentials stay on this machine.'),
@@ -385,7 +415,13 @@ window.__ModuleLoader__.load({
         ),
 
         // ---------- 2 授权网盘
-        h(Section, { n: 2, title: L('授权网盘', 'Netdisk authorization') },
+        h(Section, {
+          n: 2, title: L('授权网盘', 'Netdisk authorization'),
+          action: h(Btn, {
+            variant: 'link',
+            onClick: () => openWeb(window.open('', '_blank'), AUTH_PAGE),
+          }, L('打开授权说明 ↗', 'Open auth guide ↗')),
+        },
           h('p', { style: C.desc },
             L('授权确认在百度官方页面完成，本插件不收集百度账号与密码。', 'Authorization happens on Baidu\'s official page; this plugin never collects your password.'),
           ),
@@ -650,6 +686,33 @@ window.__ModuleLoader__.load({
           )
           : null,
 
+        showGuide
+          ? h('div', { style: C.overlay, onClick: (e) => { if (e.target === e.currentTarget) setShowGuide(false) } },
+            h('div', { style: C.modal },
+              h('div', { style: C.modalHead },
+                h('span', { style: C.cardTitle }, L('应用凭证配置教程', 'App credentials guide')),
+              ),
+              h('div', { style: { ...C.desc, lineHeight: 1.9 } },
+                h('div', null, L('1. 点右上角「打开开放平台」，用百度账号登录。', '1. Click "Open dev console" above and sign in with your Baidu account.')),
+                h('div', null, L('2. 进入「我的应用 → 创建应用」，类型选「开放平台应用」。', '2. Go to "My apps → Create app" and choose an open-platform app.')),
+                h('div', null, L('3. 个人开发者申请 1 个即可，审核通过后拿到 AppKey / SecretKey。', '3. One app is enough for personal use; after approval you get AppKey / SecretKey.')),
+                h('div', null, L('4. 把 AppKey / SecretKey 填到下面两个输入框，点「保存凭证」。', '4. Paste AppKey / SecretKey below and click "Save credentials".')),
+                h('div', null, L('5. 回到「授权网盘」点「开始授权」，在百度页面确认即可。', '5. Back in "Netdisk authorization", click "Start" and confirm on Baidu.')),
+                h('div', { style: { marginTop: 8, color: 'var(--dsw-alias-label-tertiary)' } },
+                  L('凭据只保存在本机，不上传任何服务器。', 'Credentials stay on this machine and are never uploaded.'),
+                ),
+              ),
+              h('div', { style: C.row },
+                h(Btn, {
+                  variant: 'link',
+                  onClick: () => openWeb(window.open('', '_blank'), DEV_CONSOLE),
+                }, L('打开开放平台 ↗', 'Open dev console ↗')),
+                h(Btn, { variant: 'primary', onClick: () => setShowGuide(false) }, L('知道了', 'Got it')),
+              ),
+            ),
+          )
+          : null,
+
         // ---------- 6 定时备份
         h(Section, { n: 6, title: L('定时备份', 'Scheduled backup') },
           h('p', { style: C.desc },
@@ -692,6 +755,14 @@ window.__ModuleLoader__.load({
                 : L('未启用', 'Disabled'),
             ),
           ),
+          sched.lastRun
+            ? h('div', { style: sched.lastRun.ok ? C.ok : C.err },
+              `${L('上次定时', 'Last scheduled run')}：${fmtTime(sched.lastRun.at)} · ` +
+              (sched.lastRun.ok
+                ? L('成功', 'Succeeded')
+                : `${L('失败', 'Failed')}：${sched.lastRun.reason || L('未知原因', 'Unknown reason')}`),
+            )
+            : null,
         ),
       )
     }

@@ -10,7 +10,7 @@ import { basename, join, resolve } from 'node:path'
 
 import { refreshToken } from '../lib/baidu.js'
 
-export const HOME = process.env.WB_BAIDU_BACKUP_HOME || join(homedir(), '.workbuddy', 'baidu-netdisk-backup')
+export const HOME = process.env.WB_BAIDU_BACKUP_HOME || join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'baidu-backup')
 export const CONFIG_FILE = join(HOME, 'config.json')
 export const TOKEN_FILE = join(HOME, 'token.json')
 export const STATE_FILE = join(HOME, 'state.json')

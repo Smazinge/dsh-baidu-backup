@@ -67,6 +67,13 @@ export function publicConfig(cfg) {
       enabled: Boolean(cfg.schedule?.enabled),
       intervalHours: Number(cfg.schedule?.intervalHours) > 0 ? Number(cfg.schedule.intervalHours) : 72,
       nextAt: Number(cfg.schedule?.nextAt) || 0,
+      lastRun: cfg.schedule?.lastRun && typeof cfg.schedule.lastRun === 'object'
+        ? {
+            at: Number(cfg.schedule.lastRun.at) || 0,
+            ok: Boolean(cfg.schedule.lastRun.ok),
+            reason: String(cfg.schedule.lastRun.reason || ''),
+          }
+        : null,
     },
     targets: [
       { ...defaultTargets()[0], readOnly: true },
