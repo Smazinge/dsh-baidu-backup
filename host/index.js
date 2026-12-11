@@ -21,7 +21,7 @@ import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { jobSnapshot, plan, status, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
+import { jobSnapshot, plan, status, invalidateStatusCache, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
 import { clearControl } from './engine/connector/store.mjs'
 import * as settings from './settings.mjs'
 
@@ -71,9 +71,14 @@ const OPS = {
   'settings.setTargets': (p) => settings.setTargets(p),
   'settings.setOptions': (p) => settings.setOptions(p),
   'auth.start': () => settings.authStart(),
-  'auth.poll': (p) => settings.authPoll(p),
-  'auth.clear': () => settings.authClear(),
-  'backup.status': () => status(),
+  'auth.poll': async (p) => {
+    const r = await settings.authPoll(p)
+    // 授权刚落盘时立刻作废状态缓存，面板下一次读取即为最新授权态
+    if (r && r.pending === false) invalidateStatusCache()
+    return r
+  },
+  'auth.clear': async () => { const r = await settings.authClear(); invalidateStatusCache(); return r },
+  'backup.status': (p) => status({ fresh: Boolean(p?.fresh) }),
   'backup.plan': (p) => plan(p),
   'backup.plan.start': (p) => startPlan(p),
   'backup.plan.result': () => planState,

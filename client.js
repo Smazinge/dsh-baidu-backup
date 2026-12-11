@@ -236,11 +236,11 @@ window.__ModuleLoader__.load({
       const DEV_CONSOLE = 'https://pan.baidu.com/union/console/applist'
       const AUTH_PAGE = 'https://pan.baidu.com/union/doc/'
 
-      const refresh = React.useCallback(async () => {
+      const refresh = React.useCallback(async ({ fresh = false } = {}) => {
         try {
           const [cfg, st, jb] = await Promise.all([
             rpc('settings.read'),
-            rpc('backup.status').catch(() => ({ authorized: false })),
+            rpc('backup.status', { fresh }).catch(() => ({ authorized: false })),
             rpc('backup.job').catch(() => null),
           ])
           setSettings(cfg)
@@ -282,7 +282,7 @@ window.__ModuleLoader__.load({
             if (!r.pending) {
               setAuth({ ...auth, done: true })
               setNotice({ kind: 'ok', text: L('授权成功', 'Authorized') })
-              void refresh()
+              void refresh({ fresh: true })
             }
           } catch (err) {
             if (cancelled) return

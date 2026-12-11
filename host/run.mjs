@@ -213,6 +213,7 @@ export async function backup(args = {}, opts = {}) {
 
 let statusCache = null
 const STATUS_TTL_MS = 60_000
+export function invalidateStatusCache() { statusCache = null }
 
 /** 账号与容量：面板「账号」卡片用。60 秒内复用，避免每次刷新都打限额接口。 */
 export async function status({ fresh = false } = {}) {
