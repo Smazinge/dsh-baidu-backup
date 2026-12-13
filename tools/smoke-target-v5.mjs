@@ -10,12 +10,12 @@ try {
   process.env.WB_BAIDU_BACKUP_HOME = temp
   process.env.DSH_HOME = path.join(temp, '.dsh')
   Object.defineProperty(process, 'platform', { value: 'win32' })
-  const url = pathToFileURL(path.resolve('src/connector/store.mjs'))
+  const url = new URL('../host/engine/connector/store.mjs', import.meta.url)
   url.searchParams.set('v', String(Date.now()))
   const store = await import(url.href)
   assert.deepEqual(store.defaultTargets()[0], {
     key: 'dsh', kind: 'dsh', label: 'DSH 用户数据', local: path.join(temp, '.dsh'),
-    remote: '/DSH备份/.dsh', includes: true,
+    remote: '/DSH备份/.dsh', includes: true, excludes: ['baidu-backup/resume.json'],
   })
 
   const config = {
@@ -57,7 +57,7 @@ try {
   assert.ok(fixed)
   assert.equal(fixed.includes, true)
   assert.equal(fixed.remote, '/DSH备份/.dsh')
-  assert.equal(Object.hasOwn(fixed, 'excludes'), false)
+  assert.deepEqual(fixed.excludes, ['baidu-backup/resume.json'])
   assert.ok(active.every(target => target.kind === 'dsh' || target.local))
   assert.ok(active.filter(target => target.kind === 'workspace').every(t => t.includes === false && !Object.hasOwn(t, 'excludes')))
   const saved = JSON.parse(await readFile(cfgPath, 'utf8'))

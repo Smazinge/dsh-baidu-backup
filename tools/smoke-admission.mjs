@@ -1,4 +1,4 @@
-// 准入校验测试：宿主提供 connection 时，路由必须服从它的判断。
+// WebServer authenticates before dispatch; the plugin handler consumes that admission.
 import assert from 'node:assert/strict'
 import http from 'node:http'
 
@@ -28,42 +28,35 @@ function boot({ connection }) {
 async function call(port, method = 'settings.read') {
   const res = await fetch(`http://127.0.0.1:${port}/dsh-baidu-backup/rpc/${method}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-dsh-baidu-backup': '1' },
+    headers: { 'content-type': 'application/json' },
     body: '{}',
   })
   return { status: res.status, json: await res.json().catch(() => null) }
 }
 
-// 宿主完全没有 connection 服务 → 退回 loopback + 自定义头，仍可用
+// The route handler does not re-run Connection.admit after WebServer dispatch.
 {
-  const { server, port } = await boot({ connection: undefined })
+  let admitted = false
+  const { server, port } = await boot({ connection: { admit: async () => { admitted = true; return { peer: { id: 'authenticated-peer' } } } } })
   try {
     const r = await call(port)
-    assert.equal(r.status, 200, '没有 connection 时应退回本地校验并放行')
-    console.log('  ✓ 宿主无 connection 服务时退回本地校验')
+    assert.equal(admitted, false, 'HTTP adapter must not invoke Connection.admit itself')
+    assert.equal(r.status, 200, 'admitted WebServer request should reach the plugin route')
+    console.log('  ✓ 插件 handler 不重复调用宿主认证')
   } finally {
     await new Promise((r) => server.close(r))
   }
 }
 
-const cases = [
-  { name: 'admit 返回 rejection:403 → 请求被拒', connection: { admit: () => ({ rejection: 403 }) }, expect: 403 },
-  { name: 'admit 返回拒绝码 401 → 透传', connection: { admit: () => ({ rejection: 401 }) }, expect: 401 },
-  { name: 'admit 放行（返回 peer）→ 进入本插件校验', connection: { admit: () => ({ peer: { id: 'x' } }) }, expect: 200 },
-  { name: '老宿主 requestRejection 返回 403 → 请求被拒', connection: { requestRejection: () => 403 }, expect: 403 },
-  { name: '老宿主 requestRejection 放行 → 200', connection: { requestRejection: () => undefined }, expect: 200 },
-  { name: 'admit 抛错 → 失败关闭 403', connection: { admit: () => { throw new Error('boom') } }, expect: 403 },
-]
-
-for (const c of cases) {
-  const { server, port } = await boot({ connection: c.connection })
+{
+  const { server, port } = await boot({ connection: { admit: async () => ({ rejection: 401 }) } })
   try {
-    const r = await call(port)
-    assert.equal(r.status, c.expect, `${c.name}：期望 ${c.expect}，实际 ${r.status}`)
-    console.log(`  ✓ ${c.name}`)
+    const r = await call(port, 'not.allowed')
+    assert.equal(r.status, 404, 'plugin routing should only validate method/path after WebServer admission')
+    console.log('  ✓ 插件路由在已准入请求中执行方法白名单')
   } finally {
     await new Promise((r) => server.close(r))
   }
 }
 
-console.log('准入校验测试通过：admit / requestRejection / 无服务回退。')
+console.log('准入适配回归测试通过。')

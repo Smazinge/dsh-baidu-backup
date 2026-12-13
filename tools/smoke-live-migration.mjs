@@ -52,7 +52,7 @@ try {
   const port = server.address().port
   const response = await fetch(`http://127.0.0.1:${port}/dsh-baidu-backup/rpc/settings.read`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-dsh-baidu-backup': '1' },
+    headers: { 'content-type': 'application/json' },
     body: '{}',
   })
   const result = await response.json()
@@ -61,12 +61,12 @@ try {
   assert.equal(result.value.config.targets[0].key, 'dsh')
   assert.equal(result.value.config.targets[0].remote, '/DSH备份/.dsh')
   assert.equal(result.value.config.targets.length, 3)
-  assert.equal(Object.hasOwn(result.value.config.targets[0], 'excludes'), false)
+  assert.deepEqual(result.value.config.targets[0].excludes, ['baidu-backup/resume.json'])
   assert.ok(result.value.config.targets.slice(1).every(target => target.kind === 'workspace'))
   const persistedTargets = JSON.parse(await readFile(configPath, 'utf8')).targets
   assert.equal(persistedTargets[0].key, 'dsh')
   assert.equal(persistedTargets[0].remote, '/DSH备份/.dsh')
-  assert.equal(Object.hasOwn(persistedTargets[0], 'excludes'), false)
+  assert.deepEqual(persistedTargets[0].excludes, ['baidu-backup/resume.json'])
 
   const persisted = JSON.parse(await readFile(configPath, 'utf8'))
   assert.equal(persisted.appKey, 'keep-key')

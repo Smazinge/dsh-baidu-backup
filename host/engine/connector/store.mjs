@@ -69,7 +69,16 @@ function normalizeSchedule(raw) {
 
 /** 固定、只读的 DSH 全量目标；其他目录都作为用户工作区。 */
 export function defaultTargets() {
-  return [{ key: 'dsh', kind: 'dsh', label: 'DSH 用户数据', local: DSH_HOME, remote: '/DSH备份/.dsh', includes: true }]
+  return [{
+    key: 'dsh',
+    kind: 'dsh',
+    label: 'DSH 用户数据',
+    local: DSH_HOME,
+    remote: '/DSH备份/.dsh',
+    includes: true,
+    // Mutable chunk-upload state changes during a DSH-wide backup.
+    excludes: ['baidu-backup/resume.json'],
+  }]
 }
 
 export function normalizeWorkspaceTargets(targets) {
@@ -295,4 +304,3 @@ export async function readResume() {
 export async function writeResume(map) {
   await writeJson(RESUME_FILE, map)
 }
-

@@ -34,6 +34,7 @@ const sandbox = {
   clearInterval: () => {},
   setTimeout: (fn) => 0,
   clearTimeout: () => {},
+  open: () => null,
   console,
 }
 sandbox.globalThis = sandbox
@@ -82,6 +83,24 @@ check('order 是数字', typeof reg?.options?.order === 'number')
 check('label 是 thunk', typeof reg?.options?.label === 'function')
 check('label 求值为「百度备份」', reg?.options?.label() === '百度备份', reg?.options?.label())
 check('组件是函数', typeof reg?.component === 'function')
+
+console.log('== 面板首次渲染 ==')
+const panel = reg.component
+const fetches = []
+sandbox.fetch = async (url, init) => {
+  fetches.push({ url, init })
+  return { ok: true, status: 200, json: async () => ({ ok: true, value: {} }) }
+}
+const state = []
+React.useState = (init) => {
+  const index = state.length
+  state.push(typeof init === 'function' ? init() : init)
+  return [state[index], (next) => { state[index] = typeof next === 'function' ? next(state[index]) : next }]
+}
+React.useEffect = (fn) => { fn() }
+const tree = panel()
+check('首次渲染面板树成功', tree?.type === 'div', tree?.type)
+check('首次渲染发出配置读取', fetches.some((item) => item.url === '/dsh-baidu-backup/rpc/settings.read'))
 
 console.log(`\n结果: ${pass} 通过, ${fail} 失败`)
 if (fail > 0) process.exitCode = 1

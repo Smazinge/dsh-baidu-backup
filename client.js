@@ -14,12 +14,10 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const RPC_BASE = '/dsh-baidu-backup/rpc/'
-    const CLIENT_HEADER = 'x-dsh-baidu-backup'
-
     async function rpc(method, params) {
       const res = await fetch(RPC_BASE + method, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [CLIENT_HEADER]: '1' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify(params || {}),
       })
       const body = await res.json().catch(() => undefined)
@@ -375,7 +373,7 @@ window.__ModuleLoader__.load({
             }, L('📖 配置教程', '📖 Guide')),
             h(Btn, {
               variant: 'link',
-              onClick: () => openWeb(window.open('', '_blank'), DEV_CONSOLE),
+              onClick: () => openWeb(null, DEV_CONSOLE),
             }, L('打开开放平台 ↗', 'Open dev console ↗')),
           ),
         },
@@ -419,7 +417,7 @@ window.__ModuleLoader__.load({
           n: 2, title: L('授权网盘', 'Netdisk authorization'),
           action: h(Btn, {
             variant: 'link',
-            onClick: () => openWeb(window.open('', '_blank'), AUTH_PAGE),
+            onClick: () => openWeb(null, AUTH_PAGE),
           }, L('打开授权说明 ↗', 'Open auth guide ↗')),
         },
           h('p', { style: C.desc },
@@ -705,7 +703,7 @@ window.__ModuleLoader__.load({
               h('div', { style: C.row },
                 h(Btn, {
                   variant: 'link',
-                  onClick: () => openWeb(window.open('', '_blank'), DEV_CONSOLE),
+                  onClick: () => openWeb(null, DEV_CONSOLE),
                 }, L('打开开放平台 ↗', 'Open dev console ↗')),
                 h(Btn, { variant: 'primary', onClick: () => setShowGuide(false) }, L('知道了', 'Got it')),
               ),

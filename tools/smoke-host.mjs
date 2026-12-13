@@ -1,5 +1,5 @@
 // 端到端冒烟：把 host/index.js 的 rpcHandler 挂到真实 http 服务上，
-// 用真实 HTTP 请求验证方法分发、鉴权头、参数传递与错误语义。
+// 用真实 HTTP 请求验证方法分发、参数传递与错误语义。
 // 测试数据目录走临时目录，绝不碰真实 token。
 import http from 'node:http'
 
@@ -33,12 +33,11 @@ const server = http.createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const port = server.address().port
 
-async function call(method, body = {}, { header = true, host = `127.0.0.1:${port}` } = {}) {
+async function call(method, body = {}, { host = `127.0.0.1:${port}` } = {}) {
   const res = await fetch(`http://127.0.0.1:${port}/dsh-baidu-backup/rpc/${method}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      ...(header ? { 'x-dsh-baidu-backup': '1' } : {}),
       host,
     },
     body: JSON.stringify(body),
@@ -63,10 +62,6 @@ const read = await call('settings.read')
 check('200 + ok', read.status === 200 && read.json?.ok === true, JSON.stringify(read.json).slice(0, 200))
 check('返回 config 与 token', Boolean(read.json?.value?.config) && Boolean(read.json?.value?.token))
 check('secret 不外泄', !JSON.stringify(read.json).includes('appSecret":'), '')
-
-console.log('== 鉴权头 ==')
-const noHeader = await call('settings.read', {}, { header: false })
-check('缺自定义头 → 403', noHeader.status === 403, JSON.stringify(noHeader.json))
 
 console.log('== 方法白名单 ==')
 const unknown = await call('no.such.method')

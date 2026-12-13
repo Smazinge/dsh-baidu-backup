@@ -10,12 +10,8 @@
 // 编排逻辑全部复用 ./run.mjs 与 ./settings.mjs（与 CLI / MCP 同一份），
 // 这里只做「协议适配 + 安全边界 + 任务生命周期」，不重写业务逻辑。
 //
-// 安全边界：
-// - 先过宿主自己的准入校验（connection.admit / requestRejection），
-//   让宿主的 Host/Origin 围栏与浏览器登录态生效。
-// - 宿主没有该服务（老版本）时退回：只接受 loopback Host + 自定义头
-//   x-dsh-baidu-backup:1（跨站表单无法设置该头，挡住 CSRF）。
-// - 方法白名单 + 参数在 settings/run 层再做具体校验。
+// 安全边界：HTTP 认证、Host/Origin 围栏由 WebServer 在路由分发前统一处理；
+// 插件只实施方法白名单与业务参数校验。
 
 import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -26,43 +22,8 @@ import { clearControl } from './engine/connector/store.mjs'
 import * as settings from './settings.mjs'
 
 const PREFIX = '/dsh-baidu-backup'
-const CLIENT_HEADER = 'x-dsh-baidu-backup'
 
-function admissionFacts(req) {
-  const host = req.headers?.host || '127.0.0.1'
-  return { method: req.method, headers: req.headers, socket: req.socket, url: `http://${host}${req.url || '/'}` }
-}
-
-/**
- * 走宿主准入校验。返回 HTTP 状态码表示拒绝；undefined 表示宿主放行或没有该服务。
- * 0.2.3 起是 connection.admit(request)，更早的版本是 connection.requestRejection(request)。
- */
-function hostRejection(ctx, req) {
-  let connection
-  try {
-    connection = ctx.get?.('connection')
-  } catch {
-    return undefined
-  }
-  if (connection === undefined || connection === null) return undefined
-  try {
-    if (typeof connection.requestRejection === 'function') {
-      const code = connection.requestRejection(req)
-      return typeof code === 'number' ? code : undefined
-    }
-    if (typeof connection.admit === 'function') {
-      const answer = connection.admit(admissionFacts(req))
-      if (typeof answer?.rejection === 'number') return answer.rejection
-      // admit 无返回视为通过；其余异常形状按拒绝处理
-      return answer === undefined ? 403 : undefined
-    }
-  } catch {
-    return 403
-  }
-  return undefined
-}
-
-/** 工具/面板都需要的服务；tools 缺席不该让整个插件挂掉，故只强依赖 webServer。 */
+/** 面板路由依赖 WebServer；认证由宿主在 dispatch 前统一完成。 */
 export const inject = ['webServer']
 
 const OPS = {
@@ -135,13 +96,6 @@ async function startBackup(args = {}) {
   return { started: true }
 }
 
-function isLoopback(req) {
-  const host = req.headers?.host
-  if (typeof host !== 'string' || host === '') return false
-  const bare = host.replace(/^\[|\]$/g, '').split(':')[0] ?? ''
-  return /^(127(?:\.\d+){3}|localhost|::1)$/iu.test(bare.split('%')[0] ?? '')
-}
-
 function writeJson(res, code, body) {
   const text = JSON.stringify(body)
   res.writeHead(code, {
@@ -165,15 +119,8 @@ async function readBody(req) {
 }
 
 /** 统一的 RPC handler：POST /dsh-baidu-backup/rpc/<method>。 */
-async function rpcHandler(ctx, req, res) {
+async function rpcHandler(req, res) {
   try {
-    const rejection = hostRejection(ctx, req)
-    if (typeof rejection === 'number') {
-      return writeJson(res, rejection, { ok: false, error: 'rejected by host admission' })
-    }
-    if (!isLoopback(req)) return writeJson(res, 403, { ok: false, error: 'forbidden host' })
-    if (req.headers?.[CLIENT_HEADER] !== '1') return writeJson(res, 403, { ok: false, error: 'missing client header' })
-
     const url = new URL(req.url || '/', 'http://dsh')
     const marker = '/rpc/'
     const at = url.pathname.indexOf(marker)
@@ -260,7 +207,7 @@ export function apply(ctx) {
     writeFileSync(join(homedir(), '.dsh', 'baidu-backup-startup.json'), JSON.stringify({ at: Date.now(), pid: process.pid }))
   } catch { /* 标记失败不影响加载 */ }
   ctx.effect(
-    () => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: (req, res) => rpcHandler(ctx, req, res) }),
+    () => ctx.webServer.register({ kind: 'prefix', path: PREFIX, handler: (req, res) => rpcHandler(req, res) }),
     'baidu-backup: rpc routes',
   )
   // 插件加载时把上次异常退出遗留的「运行中」状态改成已中断，面板才不会卡住

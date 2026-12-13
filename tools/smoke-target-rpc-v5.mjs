@@ -23,7 +23,7 @@ try {
   server=http.createServer((req,res)=>handler(req,res))
   await new Promise(r=>server.listen(0,'127.0.0.1',r))
   const url=`http://127.0.0.1:${server.address().port}/dsh-baidu-backup/rpc/settings.setTargets`
-  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-dsh-baidu-backup':'1'},body:JSON.stringify({targets:[
+  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({targets:[
     {key:'dsh',kind:'dsh',local:'E:/forged',remote:'/forged',excludes:['skip.me']},
     {kind:'workspace',key:'w1',label:'项目甲',local:'H:/work/a',remote:'/DSH备份/项目甲'},
     {kind:'workspace',key:'empty',label:'未选路径',local:'',remote:'/DSH备份/未选路径'},
@@ -36,7 +36,7 @@ try {
   assert.equal(targets[0].local,path.join(temp,'.dsh'))
   assert.equal(targets[0].remote,'/DSH备份/.dsh')
   assert.equal(targets[0].includes,true)
-  assert.equal(Object.hasOwn(targets[0],'excludes'),false)
+  assert.deepEqual(targets[0].excludes,['baidu-backup/resume.json'])
   assert.equal(targets[1].remote,'/DSH备份/项目甲')
   assert.equal(targets[2].local,'')
   assert.equal(targets[2].remote,'/DSH备份/未选路径')
@@ -44,9 +44,9 @@ try {
   const cfg=JSON.parse(await readFile(path.join(temp,'config.json'),'utf8'))
   assert.equal(cfg.targets.length,4)
   assert.equal(cfg.targets[0].local,path.join(temp,'.dsh'))
-  assert.equal(Object.hasOwn(cfg.targets[0],'excludes'),false)
+  assert.deepEqual(cfg.targets[0].excludes,['baidu-backup/resume.json'])
 
-  const collision = await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-dsh-baidu-backup':'1'},body:JSON.stringify({targets:[
+  const collision = await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({targets:[
     {key:'same',label:'甲',local:'A:/a',remote:'/same'},
     {key:'same',label:'乙',local:'B:/b',remote:'/other'},
   ]})})
@@ -54,7 +54,7 @@ try {
   assert.equal(collisionBody.ok,false)
   assert.match(collisionBody.error,/标识重复/)
 
-  const duplicateRemote = await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-dsh-baidu-backup':'1'},body:JSON.stringify({targets:[
+  const duplicateRemote = await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({targets:[
     {key:'a',label:'甲',local:'A:/a',remote:'/same'},
     {key:'b',label:'乙',local:'B:/b',remote:'/same'},
   ]})})
