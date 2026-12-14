@@ -2,8 +2,9 @@
 // 用真实 HTTP 请求验证方法分发、参数传递与错误语义。
 // 测试数据目录走临时目录，绝不碰真实 token。
 import http from 'node:http'
+import { fileURLToPath } from 'node:url'
 
-process.env.WB_BAIDU_BACKUP_HOME = process.env.WB_BAIDU_BACKUP_HOME || '/tmp/bb-smoke'
+process.env.WB_BAIDU_BACKUP_HOME = process.env.WB_BAIDU_BACKUP_HOME || fileURLToPath(new URL('../.tmp-tests/bb-smoke', import.meta.url))
 
 const mod = await import('../host/index.js')
 

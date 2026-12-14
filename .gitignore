@@ -20,6 +20,9 @@ resume.json
 .DS_Store
 Thumbs.db
 
+# 测试运行数据（含模拟凭据）
+.tmp-tests/
+
 # 临时目录
 .tmp-*/
 tmp/

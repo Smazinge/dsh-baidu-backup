@@ -1,8 +1,9 @@
 // WebServer authenticates before dispatch; the plugin handler consumes that admission.
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { fileURLToPath } from 'node:url'
 
-process.env.WB_BAIDU_BACKUP_HOME = process.env.WB_BAIDU_BACKUP_HOME || '/tmp/bb-admission'
+process.env.WB_BAIDU_BACKUP_HOME = process.env.WB_BAIDU_BACKUP_HOME || fileURLToPath(new URL('../.tmp-tests/bb-admission', import.meta.url))
 
 const mod = await import('../host/index.js')
 
