@@ -138,6 +138,17 @@ window.__ModuleLoader__.load({
         display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) auto',
         gap: 12, alignItems: 'end',
       },
+      wsPanel: {
+        display: 'flex', flexDirection: 'column', gap: 8,
+        border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 10,
+        padding: 12, marginTop: 8, background: 'var(--dsw-alias-bg-layer-2)',
+      },
+      wsRow: {
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+        padding: '8px 10px', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8,
+      },
+      wsName: { fontSize: 12, color: 'var(--dsw-alias-label-primary)', fontWeight: 600 },
+      wsPath: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', wordBreak: 'break-all', marginTop: 2 },
       optionRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 },
       option: (active) => ({
         textAlign: 'left', padding: '12px 14px', borderRadius: 10, cursor: 'pointer',
@@ -559,7 +570,7 @@ window.__ModuleLoader__.load({
               }),
             }, busy === 'targets' ? L('保存中…', 'Saving…') : L('保存目标', 'Save targets')),
           ),
-          showWorkspacePicker ? h('div', { style: C.targetRow },
+          showWorkspacePicker ? h('div', { style: C.wsPanel },
             h('p', { style: C.desc },
               L('工作区按稳定 ID 关联，路径随 DSH 注册表变化；移除关联不会删除云端文件。',
                 'Workspaces link by stable ID; paths follow the DSH registry. Removing a link deletes no cloud files.')),
@@ -570,10 +581,13 @@ window.__ModuleLoader__.load({
               ? h('p', { style: C.msg }, workspaceAvailable
                 ? L('当前没有可勾选的工作区（DSH 注册表为空）。', 'No workspaces available (DSH registry is empty).')
                 : L('宿主工作区服务暂不可用，请点「刷新列表」重试。', 'Workspace service unavailable; click Refresh list to retry.'))
-              : h('div', null, ...workspaces.map((ws) => {
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } }, ...workspaces.map((ws) => {
                 const added = targets.some((t) => t.workspaceId === ws.workspaceId)
-                return h('div', { key: ws.workspaceId, style: C.targetRow },
-                  h('span', { style: C.msg }, `${ws.title || ws.workspaceId} · ${ws.local}`),
+                return h('div', { key: ws.workspaceId, style: C.wsRow },
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { style: C.wsName }, ws.title || ws.workspaceId),
+                    h('div', { style: C.wsPath }, ws.local),
+                  ),
                   h(Btn, {
                     disabled: added,
                     onClick: () => void addWorkspace(ws),
