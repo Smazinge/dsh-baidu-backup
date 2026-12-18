@@ -94,13 +94,16 @@ export function normalizeWorkspaceTargets(targets) {
         if (!name || name === '.' || name.includes(':')) name = 'workspace'
         remote = `/DSH备份/${name}`
       }
-      return {
+      const normalized = {
         kind: 'workspace',
         key: String(target.key || `workspace-${index + 1}`),
         label,
         local,
         remote,
       }
+      // 勾选工作区按稳定 ID 关联；保留它，路径随 DSH 注册表变化时能重解析。
+      if (target.workspaceId) normalized.workspaceId = String(target.workspaceId)
+      return normalized
     })
 }
 
@@ -184,6 +187,67 @@ export async function saveConfig(patch) {
   const next = { ...cfg, ...patch }
   await writeJson(CONFIG_FILE, next)
   return next
+}
+
+/* ---------------------------------------------------------------- DSH 工作区注册表 */
+// 由宿主注入的 list 函数提供：[{ workspaceId, title, path }]。
+// 只保留内存快照，不写进 config；按 workspaceId 关联，路径随注册表变化重解析。
+let workspaceLister = () => []
+export function setWorkspaceLister(fn) { workspaceLister = typeof fn === 'function' ? fn : () => [] }
+
+export function listWorkspaces() {
+  let rows = []
+  try { rows = workspaceLister() || [] } catch { rows = [] }
+  return rows
+    .map((w) => ({
+      workspaceId: String(w.workspaceId || w.id || ''),
+      title: String(w.title || w.name || ''),
+      local: String(w.local || w.path || ''),
+    }))
+    .filter((w) => w.workspaceId && w.local)
+}
+
+/** 已关联的工作区按注册表刷新本地路径与标题；路径变化不删云端文件。 */
+export async function refreshWorkspaces() {
+  const cfg = await loadConfig()
+  const current = new Map(listWorkspaces().map((w) => [w.workspaceId, w]))
+  let changed = false
+  for (const target of cfg.targets) {
+    if (!target.workspaceId) continue
+    const hit = current.get(target.workspaceId)
+    if (!hit) continue
+    if (hit.local && hit.local !== target.local) { target.local = hit.local; changed = true }
+    if (hit.title && hit.title !== target.label) { target.label = hit.title; changed = true }
+  }
+  if (changed) await writeJson(CONFIG_FILE, cfg)
+  return cfg
+}
+
+/** 从注册表勾选一个工作区：按 workspaceId 去重，网盘目录按标题自动命名。 */
+export async function addWorkspace({ workspaceId } = {}) {
+  const hit = listWorkspaces().find((w) => w.workspaceId === String(workspaceId || ''))
+  if (!hit) throw new Error('工作区不在当前注册表里，请刷新后重试')
+  const cfg = await loadConfig()
+  if (cfg.targets.some((t) => t.workspaceId === hit.workspaceId)) return cfg
+  const name = (hit.title || basename(hit.local.replace(/[\\/]+$/, '')) || 'workspace')
+    .replace(/[\\/:*?"<>|]/g, '_')
+  let remote = `/DSH备份/${name}`
+  const used = new Set(cfg.targets.map((t) => String(t.remote || '').toLowerCase()))
+  if (used.has(remote.toLowerCase())) {
+    let i = 2
+    while (used.has(`${remote}-${i}`.toLowerCase())) i += 1
+    remote = `${remote}-${i}`
+  }
+  cfg.targets.push({
+    kind: 'workspace',
+    key: `workspace-${Date.now().toString(36)}`,
+    label: hit.title || basename(hit.local),
+    local: hit.local,
+    remote,
+    workspaceId: hit.workspaceId,
+  })
+  await writeJson(CONFIG_FILE, cfg)
+  return cfg
 }
 
 /**

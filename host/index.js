@@ -18,18 +18,34 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { jobSnapshot, plan, status, invalidateStatusCache, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
-import { clearControl } from './engine/connector/store.mjs'
+import { clearControl, setWorkspaceLister } from './engine/connector/store.mjs'
 import * as settings from './settings.mjs'
 
 const PREFIX = '/dsh-baidu-backup'
 
-/** 面板路由依赖 WebServer；认证由宿主在 dispatch 前统一完成。 */
-export const inject = ['webServer']
+/** 惰性读取宿主工作区注册表：硬注入拿不到时仍能兜底，缺服务时列表为空、功能自动降级。 */
+let registryRef = undefined
+function registryRows() {
+  const reg = registryRef
+  if (!reg || typeof reg.list !== 'function') return []
+  try {
+    return (reg.list() || []).map((w) => ({
+      workspaceId: String(w.id || w.workspaceId || ''),
+      title: String(w.title || w.name || ''),
+      local: String(w.local || w.path || ''),
+    }))
+  } catch { return [] }
+}
+
+/** 面板路由依赖 WebServer；workspaceRegistry 是 DSH 核心服务，用于「勾选工作区」。 */
+export const inject = ['webServer', 'workspaceRegistry']
 
 const OPS = {
   'settings.read': () => settings.readSettings(),
   'settings.setApp': (p) => settings.setApp(p),
   'settings.setTargets': (p) => settings.setTargets(p),
+  'settings.addWorkspace': (p) => settings.addWorkspaceTarget(p),
+  'workspaces.list': () => settings.workspacesList(),
   'settings.setOptions': (p) => settings.setOptions(p),
   'auth.start': () => settings.authStart(),
   'auth.poll': async (p) => {
@@ -202,6 +218,12 @@ function registerDefinitions(tools, defineTool) {
 }
 
 export function apply(ctx) {
+  // 工作区注册表：优先用硬注入，其次 ctx.get 兜底（服务延后激活时也能拿到）。
+  registryRef = (ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === 'function')
+    ? ctx.workspaceRegistry
+    : (ctx.get ? ctx.get('workspaceRegistry') : undefined)
+  setWorkspaceLister(registryRows)
+
   // 启动标记：文件出现即证明宿主半身已加载
   try {
     writeFileSync(join(homedir(), '.dsh', 'baidu-backup-startup.json'), JSON.stringify({ at: Date.now(), pid: process.pid }))

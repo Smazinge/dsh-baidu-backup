@@ -17,6 +17,9 @@ import {
   saveConfig,
   defaultTargets,
   normalizeWorkspaceTargets,
+  listWorkspaces,
+  addWorkspace,
+  refreshWorkspaces,
   writeControl,
   writeToken,
 } from './engine/connector/store.mjs'
@@ -119,6 +122,19 @@ export async function setTargets({ targets }) {
   }
   const next = await saveConfig({ targets: [defaultTargets()[0], ...workspaces] })
   return { config: publicConfig(next) }
+}
+
+/** 宿主 DSH 工作区注册表：按稳定 ID 关联，路径可随注册表变化重解析。 */
+export async function workspacesList() {
+  await refreshWorkspaces()
+  const workspaces = listWorkspaces()
+  return { workspaces, available: workspaces.length > 0 }
+}
+
+/** 从注册表勾选一个工作区加入备份目标；立即落盘，返回最新公开配置。 */
+export async function addWorkspaceTarget({ workspaceId } = {}) {
+  const cfg = await addWorkspace({ workspaceId })
+  return { config: publicConfig(cfg) }
 }
 
 /** 定时备份设置：启用则计算下次触发时间。 */

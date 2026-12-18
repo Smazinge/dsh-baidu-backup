@@ -216,6 +216,10 @@ window.__ModuleLoader__.load({
       const [planResult, setPlanResult] = React.useState(null)
       const [planPhase, setPlanPhase] = React.useState('')
       const [showGuide, setShowGuide] = React.useState(false)
+      const [workspaces, setWorkspaces] = React.useState([])
+      const [workspaceAvailable, setWorkspaceAvailable] = React.useState(true)
+      const [showWorkspacePicker, setShowWorkspacePicker] = React.useState(false)
+      const [workspaceMsg, setWorkspaceMsg] = React.useState(null)
 
       // 在用户手势里同步开占位窗口，规避弹窗拦截；再导航到目标网址。
       function openWeb(placeholder, url) {
@@ -255,6 +259,31 @@ window.__ModuleLoader__.load({
           setError(String(err.message || err))
         }
       }, [])
+
+      const loadWorkspaces = React.useCallback(async () => {
+        try {
+          const v = await rpc('workspaces.list')
+          setWorkspaces(v?.workspaces || [])
+          setWorkspaceAvailable(v?.available !== false)
+        } catch (e) {
+          setWorkspaces([])
+          setWorkspaceAvailable(false)
+          setWorkspaceMsg({ kind: 'err', text: L('读取工作区失败：', 'Failed to load workspaces: ') + String(e.message || e) })
+        }
+      }, [])
+
+      const addWorkspace = React.useCallback(async (ws) => {
+        setWorkspaceMsg({ kind: 'run', text: L('正在添加工作区…', 'Adding workspace…') })
+        try {
+          const v = await rpc('settings.addWorkspace', { workspaceId: ws.workspaceId })
+          setTargets(v.config.targets || [])
+          const added = (v.config.targets || []).find((t) => t.workspaceId === ws.workspaceId)
+          setWorkspaceMsg({ kind: 'ok', text: L('已添加：', 'Added: ') + (ws.title || ws.workspaceId) + (added?.remote ? ' → ' + added.remote : '') })
+          await loadWorkspaces()
+        } catch (e) {
+          setWorkspaceMsg({ kind: 'err', text: L('添加失败：', 'Failed: ') + String(e.message || e) })
+        }
+      }, [loadWorkspaces])
 
       React.useEffect(() => { void refresh() }, [refresh])
 
@@ -513,6 +542,15 @@ window.__ModuleLoader__.load({
               onClick: () => setTargets([...targets, { kind: 'workspace', key: `workspace-${Date.now()}`, label: '', local: '', remote: '/DSH备份/' }]),
             }, L('+ 添加目标', '+ Add target')),
             h(Btn, {
+              onClick: async () => {
+                const next = !showWorkspacePicker
+                setShowWorkspacePicker(next)
+                if (next) { setWorkspaceMsg(null); await loadWorkspaces() }
+              },
+            }, showWorkspacePicker
+              ? L('收起工作区列表', 'Hide workspaces')
+              : L('勾选 DSH 工作区', 'Select DSH workspaces')),
+            h(Btn, {
               variant: 'primary', disabled: busy === 'targets',
               onClick: () => run('targets', async () => {
                 await rpc('settings.setTargets', { targets: targets.filter((t) => t.kind !== 'dsh' && t.key !== 'dsh') })
@@ -521,6 +559,30 @@ window.__ModuleLoader__.load({
               }),
             }, busy === 'targets' ? L('保存中…', 'Saving…') : L('保存目标', 'Save targets')),
           ),
+          showWorkspacePicker ? h('div', { style: C.targetRow },
+            h('p', { style: C.desc },
+              L('工作区按稳定 ID 关联，路径随 DSH 注册表变化；移除关联不会删除云端文件。',
+                'Workspaces link by stable ID; paths follow the DSH registry. Removing a link deletes no cloud files.')),
+            h('div', { style: C.row },
+              h(Btn, { onClick: () => void loadWorkspaces() }, L('刷新列表', 'Refresh list'))),
+            workspaceMsg ? h('div', { style: workspaceMsg.kind === 'err' ? C.err : C.ok }, workspaceMsg.text) : null,
+            workspaces.length === 0
+              ? h('p', { style: C.msg }, workspaceAvailable
+                ? L('当前没有可勾选的工作区（DSH 注册表为空）。', 'No workspaces available (DSH registry is empty).')
+                : L('宿主工作区服务暂不可用，请点「刷新列表」重试。', 'Workspace service unavailable; click Refresh list to retry.'))
+              : h('div', null, ...workspaces.map((ws) => {
+                const added = targets.some((t) => t.workspaceId === ws.workspaceId)
+                return h('div', { key: ws.workspaceId, style: C.targetRow },
+                  h('span', { style: C.msg }, `${ws.title || ws.workspaceId} · ${ws.local}`),
+                  h(Btn, {
+                    disabled: added,
+                    onClick: () => void addWorkspace(ws),
+                  }, added
+                    ? L('已添加', 'Added')
+                    : L('添加', 'Add')),
+                )
+              })),
+          ) : null,
         ),
 
         // ---------- 4 备份模式
