@@ -215,6 +215,9 @@ window.__ModuleLoader__.load({
       const [settings, setSettings] = React.useState(null)
       const [status, setStatus] = React.useState(null)
       const [job, setJob] = React.useState(null)
+      // startingSince：点了「开始备份」之后、快照还没反映出来的那段时间
+      const [startingSince, setStartingSince] = React.useState(0)
+      const [jobMsg, setJobMsg] = React.useState(null)
       const [busy, setBusy] = React.useState('')
       const [notice, setNotice] = React.useState(null)
       const [appKey, setAppKey] = React.useState('')
@@ -299,16 +302,27 @@ window.__ModuleLoader__.load({
       React.useEffect(() => { void refresh() }, [refresh])
 
       React.useEffect(() => {
-        if (!job?.running) return undefined
+        // 刚点了「开始备份」时快照可能还没更新，这里继续轮询，
+        // 否则第一次点击看起来像没反应，用户会再点一次。
+        if (!job?.running && !startingSince) return undefined
         const timer = setInterval(async () => {
           try {
             const jb = await rpc('backup.job')
             setJob(jb)
-            if (jb && !jb.running) void refresh()
+            if (jb?.running) {
+              setStartingSince(0)
+            } else if (startingSince) {
+              if (Date.now() - startingSince > 20_000) {
+                setStartingSince(0)
+                setJobMsg({ kind: 'err', text: L('备份没有启动，请看下面的错误提示', 'Backup did not start; see the error below') })
+              }
+            } else {
+              void refresh()
+            }
           } catch { /* 轮询失败下次再试 */ }
         }, 1000)
         return () => clearInterval(timer)
-      }, [job?.running, refresh])
+      }, [job?.running, startingSince, refresh])
 
       React.useEffect(() => {
         if (!auth?.deviceCode || auth.done) return undefined
@@ -718,18 +732,36 @@ window.__ModuleLoader__.load({
             }, busy === 'plan' ? L('预演中…', 'Planning…') : L('预演', 'Plan')),
             h(Btn, {
               variant: 'primary', disabled: busy === 'start' || running || !authorized,
-              onClick: () => run('start', async () => { await rpc('backup.run'); await refresh() }),
+              onClick: () => run('start', async () => {
+                const res = await rpc('backup.run')
+                if (res?.started === false) {
+                  // 宿主明确拒绝启动：把原因摆出来，别让用户以为「点了没反应」
+                  setJobMsg({ kind: 'err', text: String(res.reason || L('备份未启动', 'Backup did not start')) })
+                  await refresh()
+                  return
+                }
+                setJobMsg({ kind: 'ok', text: L('已开始备份，正在上传…', 'Backup started; uploading…') })
+                setStartingSince(Date.now())
+                await refresh()
+              }),
             }, L('开始备份', 'Start backup')),
             running
               ? h(Btn, {
-                onClick: () => run('ctl', () => rpc('backup.control', { action: job.paused ? 'resume' : 'pause' })),
+                onClick: () => run('ctl', async () => {
+                  await rpc('backup.control', { action: job.paused ? 'resume' : 'pause' })
+                  setJobMsg({ kind: 'ok', text: job.paused ? L('已继续', 'Resumed') : L('已暂停', 'Paused') })
+                }),
               }, job.paused ? L('继续', 'Resume') : L('暂停', 'Pause'))
               : null,
             running
-              ? h(Btn, { variant: 'danger', onClick: () => run('ctl', () => rpc('backup.control', { action: 'stop' })) }, L('停止', 'Stop'))
+              ? h(Btn, { variant: 'danger', onClick: () => run('ctl', async () => {
+                await rpc('backup.control', { action: 'stop' })
+                setJobMsg({ kind: 'ok', text: L('正在停止…', 'Stopping…') })
+              }) }, L('停止', 'Stop'))
               : null,
             h(Btn, { onClick: () => void refresh() }, L('刷新', 'Refresh')),
           ),
+          jobMsg ? h('div', { style: jobMsg.kind === 'err' ? C.err : C.ok }, jobMsg.text) : null,
         ),
 
         picker

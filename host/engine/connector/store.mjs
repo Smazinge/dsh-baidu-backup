@@ -4,11 +4,14 @@
 //   ~/.workbuddy/baidu-netdisk-backup/token.json   授权凭据（0600）
 // 目录可用 WB_BAIDU_BACKUP_HOME 覆盖，主要给测试用，避免碰到真实 token。
 
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
 import { refreshToken } from '../lib/baidu.js'
+
+// 临时文件名序号：同一进程内并发写同一文件时也不会撞名
+let writeSeq = 0
 
 export const HOME = process.env.WB_BAIDU_BACKUP_HOME || join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'baidu-backup')
 export const CONFIG_FILE = join(HOME, 'config.json')
@@ -41,7 +44,18 @@ async function readJson(file) {
 
 async function writeJson(file, value) {
   await mkdir(HOME, { recursive: true })
-  await writeFile(file, JSON.stringify(value, null, 2), 'utf8')
+  const text = JSON.stringify(value, null, 2)
+  // 原子落盘：先写同目录临时文件再改名。
+  // 直接 writeFile 时，并发读会读到半截 JSON——config.json 一旦被读成残缺，
+  // 面板就会误判成「没配凭证」，备份任务当场失败且只留在控制台里。
+  const tmp = `${file}.${process.pid}.${writeSeq++}.tmp`
+  try {
+    await writeFile(tmp, text, 'utf8')
+    await rename(tmp, file)
+  } catch {
+    await rm(tmp, { force: true }).catch(() => {})
+    await writeFile(file, text, 'utf8')
+  }
   try {
     await chmod(file, 0o600)
   } catch {

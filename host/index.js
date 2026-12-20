@@ -18,7 +18,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { jobSnapshot, plan, status, invalidateStatusCache, backup, runScheduledBackup, jobIsLive, recoverInterruptedJob } from './run.mjs'
-import { clearControl, setWorkspaceLister } from './engine/connector/store.mjs'
+import { clearControl, setWorkspaceLister, writeJob } from './engine/connector/store.mjs'
 import * as settings from './settings.mjs'
 
 const PREFIX = '/dsh-baidu-backup'
@@ -100,16 +100,65 @@ async function startBackup(args = {}) {
   // 清掉上一次残留的暂停/停止指令，否则新任务一开始就会被判为取消
   await clearControl().catch(() => {})
   running = true
+  // 先把「运行中」写进 job.json 再应答。
+  // 面板收到应答后立刻读 job.json：若此时文件还是上一次任务的快照，面板会显示
+  // 「空闲」，用户看着像没点上，再点一次才看到运行——这就是「开始备份要点两次」。
+  const marker = {
+    running: true,
+    pid: process.pid,
+    trigger: args.trigger || 'panel',
+    targetLabel: '',
+    targetKeys: [],
+    startedAt: Date.now(),
+    finishedAt: 0,
+    phase: '准备中',
+    current: '',
+    totalFiles: 0,
+    doneFiles: 0,
+    skipped: 0,
+    planBytes: 0,
+    uploadedBytes: 0,
+    failed: 0,
+    vanished: 0,
+    rate: 0,
+    etaSeconds: null,
+    paused: false,
+    stopping: false,
+    pausedAt: 0,
+    resumedCount: 0,
+    result: null,
+    error: null,
+  }
+  await writeJob(marker).catch(() => {})
   // 故意不 await：让 HTTP 立即返回，任务在后台跑到 quiescence。
   void backup({ ...args, trigger: 'panel' })
-    .catch((err) => {
+    .catch(async (err) => {
       // backup() 内部已把失败写进 job.json；这里只兜底 panic 级异常。
       console.error('[baidu-backup] 后台备份异常:', err?.stack || err)
+      await finishUnstarted(err)
     })
     .finally(() => {
       running = false
     })
-  return { started: true }
+  return { started: true, job: marker }
+}
+
+/**
+ * 任务崩在 reporter 建立之前、没留下终态时补一条终态，
+ * 否则面板会永远停在「运行中」，下一次启动还会被判成「已有任务在运行」。
+ */
+async function finishUnstarted(err) {
+  const cur = await jobSnapshot().catch(() => null)
+  if (!cur?.running) return
+  await writeJob({
+    ...cur,
+    running: false,
+    stopping: false,
+    paused: false,
+    finishedAt: Date.now(),
+    phase: '失败',
+    error: String(err?.message || err),
+  }).catch(() => {})
 }
 
 function writeJson(res, code, body) {

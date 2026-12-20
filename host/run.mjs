@@ -116,9 +116,44 @@ export async function plan(args = {}, { onProgress = () => {} } = {}) {
  * @param opts - { onEvent?: 实时回调, signal?: 取消 }
  */
 export async function backup(args = {}, opts = {}) {
-  const cfg = await loadConfig()
-  const token = await accessToken()
-  const list = resolveTargets(cfg, args)
+  let cfg
+  let token
+  let list
+  try {
+    cfg = await loadConfig()
+    token = await accessToken()
+    list = resolveTargets(cfg, args)
+  } catch (err) {
+    // reporter 还没建起来就失败（没凭证 / 没授权 / 没目标）：自己收尾，
+    // 否则 job.json 会一直停在「运行中」，面板看着像卡死。
+    await writeJob({
+      running: false,
+      pid: process.pid,
+      trigger: args.trigger || 'manual',
+      targetLabel: '',
+      targetKeys: [],
+      startedAt: Date.now(),
+      finishedAt: Date.now(),
+      phase: '失败',
+      current: '',
+      totalFiles: 0,
+      doneFiles: 0,
+      skipped: 0,
+      planBytes: 0,
+      uploadedBytes: 0,
+      failed: 0,
+      vanished: 0,
+      rate: 0,
+      etaSeconds: null,
+      paused: false,
+      stopping: false,
+      pausedAt: 0,
+      resumedCount: 0,
+      result: null,
+      error: String(err?.message || err),
+    }).catch(() => {})
+    throw err
+  }
   const concurrency = Math.max(1, Math.min(16, Math.round(args.concurrency ?? cfg.concurrency ?? 6)))
   const maxFileSize = Math.round((args.maxFileSizeMb ?? cfg.maxFileSizeMb ?? 3900) * 1024 * 1024)
   const reporter = createJobReporter({
